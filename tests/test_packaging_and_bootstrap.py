@@ -269,3 +269,53 @@ def test_open_source_security_hardening(tmp_path):
     normal_file = tmp_path / "readme.md"
     normal_file.write_text("# ok\n", encoding="utf-8")
     assert files_api._is_blocked_share_path(str(normal_file)) is False
+
+
+@pytest.mark.parametrize("bind_host,expected_label", [
+    ("127.0.0.1", "127.0.0.1 (仅本机访问)"),
+    ("0.0.0.0", "0.0.0.0 (允许局域网/远程访问)"),
+])
+def test_bootstrap_prints_bind_host_port_and_access_token_without_logging_secret(tmp_path, bind_host, expected_label):
+    home = tmp_path / "home"
+    home.mkdir()
+    moss_home = tmp_path / "moss"
+    log_file = tmp_path / "bootstrap.log"
+    env = {
+        **os.environ,
+        "HOME": str(home),
+        "MOSS_HOME": str(moss_home),
+        "MOSS_TOOL_HOME": str(tmp_path / "tools"),
+        "MOSS_AGENT_HOMES_DIR": str(tmp_path / "homes"),
+        "MOSS_HOST": bind_host,
+        "MOSS_PORT": "8765",
+        "MOSS_SKIP_INSTALL": "1",
+        "MOSS_SKIP_START": "1",
+        "MOSS_INSTALL_LOG": str(log_file),
+        "APP_PYTHON": sys.executable,
+        "NO_COLOR": "1",
+    }
+    env.pop("MOSS_ACCESS_TOKEN", None)
+    env.pop("MOSS_ACCESS_GATE", None)
+
+    proc = subprocess.run(
+        ["bash", str(ROOT / "scripts" / "bootstrap.sh")],
+        cwd=str(ROOT),
+        env=env,
+        input="",
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    token_file = moss_home / "access_token"
+    assert token_file.is_file()
+    assert (token_file.stat().st_mode & 0o777) == 0o600
+    token = token_file.read_text(encoding="utf-8").strip()
+    assert len(token) >= 20
+    assert expected_label in proc.stdout
+    assert "8765" in proc.stdout
+    assert token in proc.stdout
+    assert f"export MOSS_HOST='{bind_host}'" in (moss_home / "env.sh").read_text(encoding="utf-8")
+    assert "export MOSS_PORT='8765'" in (moss_home / "env.sh").read_text(encoding="utf-8")
+    # Secret token must never leak into bootstrap install log.
+    assert token not in log_file.read_text(encoding="utf-8")

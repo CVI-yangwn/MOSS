@@ -437,17 +437,6 @@ async def get_git_changes(session_id: str, request: Request, path: str = ""):
     return JSONResponse(result, status_code=403 if "error" in result else 200)
 
 
-_MOSS_HOME_REAL = os.path.realpath(os.path.expanduser(os.environ.get("MOSS_HOME", "~/.moss")))
-_MOSS_SHARE_ALLOW_SUBDIRS = (
-    os.path.join(_MOSS_HOME_REAL, "tmp"),
-    os.path.join(_MOSS_HOME_REAL, "uploads"),
-)
-_SENSITIVE_SHARE_DIRS = (
-    _MOSS_HOME_REAL,
-    os.path.realpath(os.path.expanduser("~/.ssh")),
-    os.path.realpath(os.path.expanduser("~/.aws")),
-    os.path.realpath(os.path.expanduser("~/.gnupg")),
-)
 _SENSITIVE_SHARE_FILES = ("/etc/shadow", "/etc/gshadow", "/etc/sudoers")
 
 
@@ -455,10 +444,21 @@ def _is_blocked_share_path(path: str) -> bool:
     real = os.path.realpath(path)
     if real in _SENSITIVE_SHARE_FILES:
         return True
-    for allowed in _MOSS_SHARE_ALLOW_SUBDIRS:
-        if real == allowed or real.startswith(allowed + os.sep):
-            return False
-    for blocked in _SENSITIVE_SHARE_DIRS:
+    moss_homes = {os.path.realpath(os.path.expanduser("~/.moss"))}
+    env_moss_home = os.environ.get("MOSS_HOME", "").strip()
+    if env_moss_home:
+        moss_homes.add(os.path.realpath(os.path.expanduser(env_moss_home)))
+    for mh in moss_homes:
+        for sub in ("tmp", "uploads"):
+            allowed = os.path.join(mh, sub)
+            if real == allowed or real.startswith(allowed + os.sep):
+                return False
+    sensitive_dirs = set(moss_homes) | {
+        os.path.realpath(os.path.expanduser("~/.ssh")),
+        os.path.realpath(os.path.expanduser("~/.aws")),
+        os.path.realpath(os.path.expanduser("~/.gnupg")),
+    }
+    for blocked in sensitive_dirs:
         if blocked and (real == blocked or real.startswith(blocked + os.sep)):
             return True
     return False

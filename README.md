@@ -167,6 +167,7 @@ python3 scripts/install_safety.py --uninstall
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
+| `MOSS_HOST` | `0.0.0.0` | 监听地址（`127.0.0.1` 仅本机 / `0.0.0.0` 全网卡，安装时可交互选择） |
 | `MOSS_PORT` | `8602` | Web 服务监听端口 |
 | `MOSS_HOME` | `~/.moss` | 运行状态、凭据、历史与用户隔离目录 |
 | `MOSS_TOOL_HOME` | `$MOSS_HOME/tools` | 托管工具链目录（Node / CLI 等） |

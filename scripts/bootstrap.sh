@@ -23,6 +23,8 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
+_MOSS_PORT_PRESET="${MOSS_PORT+x}"
+_MOSS_HOST_PRESET="${MOSS_HOST+x}"
 _MOSS_AGENT_HOMES_DIR_PRESET="${MOSS_AGENT_HOMES_DIR+x}"
 _MOSS_TOOL_HOME_PRESET="${MOSS_TOOL_HOME+x}"
 _MOSS_BOOTSTRAP_CLI_HOME_PRESET="${MOSS_BOOTSTRAP_CLI_HOME+x}"
@@ -2014,16 +2016,36 @@ _print_post_install_summary() {
     else
         _ui_check warn "Harness CLIs" "未检测到已安装的 Agent CLI（稍后可按需安装）"
     fi
+    if [ "$BIND_HOST" = "127.0.0.1" ]; then
+        _ui_check info "Listen Host" "127.0.0.1 (仅本机访问)"
+    else
+        _ui_check info "Listen Host" "${BIND_HOST} (允许局域网/远程访问)"
+    fi
+    _ui_check info "Port" "${PORT}"
     case "$service_state" in
-        healthy) _ui_check ok   "Web Service" "http://${HOST_IP}:${PORT} (健康检查通过)" ;;
+        healthy)
+            if [ "$BIND_HOST" = "127.0.0.1" ]; then
+                _ui_check ok "Web Service" "http://127.0.0.1:${PORT} (健康检查通过)"
+            else
+                _ui_check ok "Web Service" "http://${HOST_IP}:${PORT} · 本机 http://127.0.0.1:${PORT} (健康检查通过)"
+            fi
+            ;;
         skipped) _ui_check info "Web Service" "已跳过启动 (MOSS_SKIP_START=1)" ;;
         failed)  _ui_check fail "Web Service" "启动未就绪，请检查日志 ${_MOSS_SERVICE_LOG}" ;;
     esac
+    if [ "${MOSS_ACCESS_GATE:-on}" = "off" ] || [ "${MOSS_ACCESS_GATE:-on}" = "0" ] || [ "${MOSS_ACCESS_GATE:-on}" = "false" ]; then
+        _ui_check warn "Access Token" "鉴权已关闭 (MOSS_ACCESS_GATE=${MOSS_ACCESS_GATE})"
+    elif [ -n "${_MOSS_ACCESS_TOKEN:-}" ]; then
+        _ui_check ok "Access Token" "${BOLD}${_MOSS_ACCESS_TOKEN}${NC}  ${DIM}(本机免鉴权，远程访问需输入)${NC}"
+        _ui_check info "Token File" "${MOSS_HOME}/access_token"
+    else
+        _ui_check warn "Access Token" "未生成（首次启动时将自动写入 ${MOSS_HOME}/access_token）"
+    fi
     _ui_check info "Install Log" "$MOSS_INSTALL_LOG"
     printf '%b\n' "${CYAN}${BOLD}╰──────────────────────────────────────────────────────────────╯${NC}"
 }
 
-# Port helpers (used by Step 4 + 5)
+# Port helpers
 _find_free_port() {
     local base="$1"
     local port="$base"
@@ -2046,12 +2068,69 @@ _register_port() {
     fi
 }
 
+_ensure_access_token() {
+    # Ensure $MOSS_HOME/access_token exists (0600) and return the token without writing it to install logs.
+    MOSS_HOME="$MOSS_HOME" PYTHONPATH="$PROJECT_DIR" "$APP_PYTHON" -c \
+        "import moss.access_gate as g; print(g.load_token())" 2>/dev/null || true
+}
+
 HOST_IP="$(hostname -i 2>/dev/null | awk '{print $1}')"
 [ -n "$HOST_IP" ] || HOST_IP="127.0.0.1"
-PORT=${MOSS_PORT:-8602}
+PORT="${MOSS_PORT:-8602}"
+BIND_HOST="${MOSS_HOST:-0.0.0.0}"
+
+# Interactive selection for bind host (127.0.0.1 vs 0.0.0.0) and port when not preset via env.
+if [ "$INTERACTIVE" = "1" ] && [ "${MOSS_SKIP_START:-0}" != "1" ]; then
+    if [ -z "$_MOSS_HOST_PRESET" ]; then
+        printf '\n'
+        printf '%b\n' "  ${BOLD}选择 Web 服务监听范围：${NC}"
+        printf '%b\n' "    ${CYAN}[1]${NC} 仅本机访问  ${DIM}(127.0.0.1 — 更安全，适合本机或 SSH 端口转发)${NC}"
+        printf '%b\n' "    ${CYAN}[2]${NC} 全网卡监听  ${DIM}(0.0.0.0   — 允许局域网/远程访问，非本机需输入鉴权密码)${NC}"
+        read -p "  请选择监听方式 [1/2，默认 2]: " _host_choice || _host_choice="2"
+        case "${_host_choice:-2}" in
+            1|local|localhost|127.0.0.1) BIND_HOST="127.0.0.1" ;;
+            *) BIND_HOST="0.0.0.0" ;;
+        esac
+    fi
+    if [ -z "$_MOSS_PORT_PRESET" ]; then
+        read -p "  监听端口 [${PORT}]: " _port_choice || _port_choice=""
+        if [ -n "$_port_choice" ]; then
+            if [[ "$_port_choice" =~ ^[0-9]+$ ]] && [ "$_port_choice" -ge 1 ] && [ "$_port_choice" -le 65535 ]; then
+                PORT="$_port_choice"
+            else
+                warn "无效端口 '$_port_choice'，沿用默认端口 ${PORT}"
+            fi
+        fi
+    fi
+fi
+
+export MOSS_HOST="$BIND_HOST"
+export MOSS_PORT="$PORT"
+if [ "$BIND_HOST" = "127.0.0.1" ]; then
+    DISPLAY_URL="http://127.0.0.1:${PORT}"
+else
+    DISPLAY_URL="http://${HOST_IP}:${PORT}"
+fi
+
+# Persist chosen host & port into $MOSS_HOME/env.sh so restart_moss.sh remembers them.
+if [ -f "$MOSS_HOME/env.sh" ]; then
+    "$APP_PYTHON" - "$MOSS_HOME/env.sh" "$BIND_HOST" "$PORT" <<'PYENV' 2>/dev/null || true
+import re, sys
+path, host, port = sys.argv[1], sys.argv[2], sys.argv[3]
+text = open(path, encoding="utf-8").read()
+text = re.sub(r"^export MOSS_HOST=.*\n?", "", text, flags=re.M)
+text = re.sub(r"^export MOSS_PORT=.*\n?", "", text, flags=re.M)
+if text and not text.endswith("\n"):
+    text += "\n"
+text += f"export MOSS_HOST='{host}'\nexport MOSS_PORT='{port}'\n"
+open(path, "w", encoding="utf-8").write(text)
+PYENV
+fi
+
 MOSS_HOST_USER="$(id -un 2>/dev/null || whoami 2>/dev/null || echo shared)"
 export MOSS_DEFAULT_USER="${MOSS_DEFAULT_USER:-$MOSS_HOST_USER}"
 _MOSS_SERVICE_LOG="${_MOSS_TMP_DIR}/moss_${PORT}.log"
+_MOSS_ACCESS_TOKEN="$(_ensure_access_token)"
 
 # Persist detected APP_PYTHON for watchdog/restart scripts (even when MOSS_SKIP_START=1)
 mkdir -p "$MOSS_HOME"
@@ -2082,10 +2161,10 @@ fi
 
 cd "$PROJECT_DIR"
 if command -v setsid >/dev/null 2>&1; then
-    setsid $APP_PYTHON -m uvicorn moss.app:app --host 0.0.0.0 --port "$PORT" \
+    setsid $APP_PYTHON -m uvicorn moss.app:app --host "$BIND_HOST" --port "$PORT" \
         > "$_MOSS_SERVICE_LOG" 2>&1 < /dev/null &
 else
-    nohup $APP_PYTHON -m uvicorn moss.app:app --host 0.0.0.0 --port "$PORT" \
+    nohup $APP_PYTHON -m uvicorn moss.app:app --host "$BIND_HOST" --port "$PORT" \
         > "$_MOSS_SERVICE_LOG" 2>&1 < /dev/null &
 fi
 sleep 2
@@ -2098,7 +2177,7 @@ for _i in 1 2 3 4 5 6; do
     sleep 1
 done
 if [ "$_moss_healthy" = true ]; then
-    ok "MOSS started: http://${HOST_IP}:${PORT} (log: ${_MOSS_SERVICE_LOG})"
+    ok "MOSS started: ${DISPLAY_URL} (bind: ${BIND_HOST}:${PORT}, log: ${_MOSS_SERVICE_LOG})"
 else
     err "MOSS failed to start on port ${PORT}. Check ${_MOSS_SERVICE_LOG}"
     echo "  Last lines from service log:" >&2
@@ -2168,9 +2247,10 @@ fi
 
 printf '\n'
 printf '%b\n' "  ${BOLD}常用命令：${NC}"
-printf '%b\n' "    ${DIM}打开面板${NC}   http://${HOST_IP}:${PORT}"
+printf '%b\n' "    ${DIM}打开面板${NC}   ${DISPLAY_URL}"
+printf '%b\n' "    ${DIM}查看密码${NC}   cat ${MOSS_HOME}/access_token"
 printf '%b\n' "    ${DIM}健康检查${NC}   curl --noproxy '*' -fsS http://127.0.0.1:${PORT}/health"
-printf '%b\n' "    ${DIM}重启服务${NC}   MOSS_PORT=${PORT} bash scripts/restart_moss.sh"
+printf '%b\n' "    ${DIM}重启服务${NC}   MOSS_HOST=${BIND_HOST} MOSS_PORT=${PORT} bash scripts/restart_moss.sh"
 printf '%b\n' "    ${DIM}安全守卫${NC}   python3 scripts/install_safety.py --dry-run"
 printf '%b\n' "    ${DIM}CLI 入口${NC}   export PATH=\"${MOSS_HOME}/venv/bin:\$PATH\" && moss --help"
 printf '\n'
@@ -2180,7 +2260,7 @@ else
     bg_choice="Y"
 fi
 if [ "${bg_choice:-Y}" != "n" ] && [ "${bg_choice:-Y}" != "N" ]; then
-    ok "MOSS running in background. Access at http://${HOST_IP}:${PORT}"
+    ok "MOSS running in background. Access at ${DISPLAY_URL}"
 else
     info "Staying in foreground. Press Ctrl+C to stop."
     wait

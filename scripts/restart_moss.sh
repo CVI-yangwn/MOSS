@@ -10,7 +10,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-PORT="${MOSS_PORT:-8602}"
+_CLI_MOSS_PORT="${MOSS_PORT:-}"
+_CLI_MOSS_HOST="${MOSS_HOST:-}"
 MOSS_HOST_USER="$(id -un 2>/dev/null || whoami 2>/dev/null || echo shared)"
 export MOSS_DEFAULT_USER="${MOSS_DEFAULT_USER:-$MOSS_HOST_USER}"
 export MOSS_HOME="${MOSS_HOME:-$HOME/.moss}"
@@ -19,6 +20,8 @@ if [ -f "$MOSS_HOME/env.sh" ]; then
     # shellcheck disable=SC1090
     source "$MOSS_HOME/env.sh"
 fi
+PORT="${_CLI_MOSS_PORT:-${MOSS_PORT:-8602}}"
+HOST="${_CLI_MOSS_HOST:-${MOSS_HOST:-0.0.0.0}}"
 export MOSS_TOOL_HOME="${MOSS_TOOL_HOME:-$MOSS_HOME/tools}"
 export NVM_DIR="${NVM_DIR:-$MOSS_TOOL_HOME/nvm}"
 export PATH="$MOSS_TOOL_HOME/npm-global/bin:$MOSS_TOOL_HOME/bin:$MOSS_TOOL_HOME/node/bin:$PATH"
@@ -135,11 +138,11 @@ start_service() {
     : > "$LOG_FILE"
     if command -v setsid >/dev/null 2>&1; then
         setsid "$APP_PYTHON" -m uvicorn moss.app:app \
-            --host 0.0.0.0 --port "$PORT" \
+            --host "$HOST" --port "$PORT" \
             > "$LOG_FILE" 2>&1 < /dev/null &
     else
         nohup "$APP_PYTHON" -m uvicorn moss.app:app \
-            --host 0.0.0.0 --port "$PORT" \
+            --host "$HOST" --port "$PORT" \
             > "$LOG_FILE" 2>&1 < /dev/null &
     fi
     echo $! > "$PID_FILE"
@@ -166,10 +169,14 @@ main() {
     info "Starting MOSS on port $PORT"
     start_service
     if wait_ready; then
-        local host_ip
-        host_ip="$(hostname -i 2>/dev/null | awk '{print $1}')"
-        [ -n "$host_ip" ] || host_ip="127.0.0.1"
-        ok "MOSS ready: http://${host_ip}:${PORT}"
+        local display_host
+        if [ "$HOST" = "127.0.0.1" ]; then
+            display_host="127.0.0.1"
+        else
+            display_host="$(hostname -i 2>/dev/null | awk '{print $1}')"
+            [ -n "$display_host" ] || display_host="127.0.0.1"
+        fi
+        ok "MOSS ready: http://${display_host}:${PORT} (bind: ${HOST}:${PORT})"
         ok "PID $(cat "$PID_FILE"), log $LOG_FILE"
     else
         err "MOSS failed health check. Recent log:"

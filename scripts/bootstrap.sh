@@ -613,7 +613,111 @@ _preflight_checks() {
     fi
 }
 
+_write_access_token() {
+    # Atomically persist a custom access token to $MOSS_HOME/access_token with mode 0600.
+    local token_val="$1"
+    MOSS_HOME="$MOSS_HOME" _MOSS_TOKEN_TO_WRITE="$token_val" "$APP_PYTHON" - <<'PYTOK' 2>/dev/null
+import os, sys
+tok = os.environ.get("_MOSS_TOKEN_TO_WRITE", "").strip()
+if not tok or any(ch in tok for ch in "\r\n\0"):
+    sys.exit(1)
+moss_home = os.path.expanduser(os.environ.get("MOSS_HOME", "~/.moss"))
+os.makedirs(moss_home, exist_ok=True)
+target = os.path.join(moss_home, "access_token")
+tmp = target + f".tmp.{os.getpid()}"
+fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "w", encoding="utf-8") as f:
+    f.write(tok + "\n")
+os.chmod(tmp, 0o600)
+os.replace(tmp, target)
+PYTOK
+}
+
+_prompt_service_config() {
+    PORT="${MOSS_PORT:-8602}"
+    BIND_HOST="${MOSS_HOST:-0.0.0.0}"
+
+    if [ "$INTERACTIVE" = "1" ]; then
+        printf '\n%b\n' "${BLUE}${BOLD}╭─ 安装配置 · 监听范围 · 端口 · 鉴权密码${NC}"
+        if [ -z "$_MOSS_HOST_PRESET" ]; then
+            printf '%b\n' "  ${BOLD}1) 选择 Web 服务监听范围：${NC}"
+            printf '%b\n' "     ${CYAN}[1]${NC} 仅本机访问  ${DIM}(127.0.0.1 — 更安全，适合本机或 SSH 端口转发)${NC}"
+            printf '%b\n' "     ${CYAN}[2]${NC} 全网卡监听  ${DIM}(0.0.0.0   — 允许局域网/远程访问，非本机需输入鉴权密码)${NC}"
+            read -p "     请选择监听方式 [1/2，默认 2]: " _host_choice || _host_choice="2"
+            case "${_host_choice:-2}" in
+                1|local|localhost|127.0.0.1) BIND_HOST="127.0.0.1" ;;
+                *) BIND_HOST="0.0.0.0" ;;
+            esac
+        fi
+        if [ -z "$_MOSS_PORT_PRESET" ]; then
+            read -p "  2) 监听端口 [${PORT}]: " _port_choice || _port_choice=""
+            if [ -n "$_port_choice" ]; then
+                if [[ "$_port_choice" =~ ^[0-9]+$ ]] && [ "$_port_choice" -ge 1 ] && [ "$_port_choice" -le 65535 ]; then
+                    PORT="$_port_choice"
+                else
+                    warn "无效端口 '$_port_choice'，沿用默认端口 ${PORT}"
+                fi
+            fi
+        fi
+        if [ -z "${MOSS_ACCESS_TOKEN:-}" ] \
+           && [ "${MOSS_ACCESS_GATE:-on}" != "off" ] \
+           && [ "${MOSS_ACCESS_GATE:-on}" != "0" ] \
+           && [ "${MOSS_ACCESS_GATE:-on}" != "false" ]; then
+            printf '%b\n' "  ${BOLD}3) 设置访问鉴权密码 (Access Token)：${NC}"
+            if [ -s "$MOSS_HOME/access_token" ]; then
+                printf '%b\n' "     ${CYAN}[1]${NC} 保留当前已有密码  ${DIM}(${MOSS_HOME}/access_token)${NC}"
+            else
+                printf '%b\n' "     ${CYAN}[1]${NC} 自动生成强随机密码 ${DIM}(保存到 ${MOSS_HOME}/access_token)${NC}"
+            fi
+            printf '%b\n' "     ${CYAN}[2]${NC} 自定义鉴权密码    ${DIM}(由你手动设定，后续远程访问时输入)${NC}"
+            read -p "     请选择鉴权方式 [1/2，默认 1]: " _tok_choice || _tok_choice="1"
+            if [ "${_tok_choice:-1}" = "2" ]; then
+                while true; do
+                    read -rp "     请输入自定义鉴权密码（输入 q 改为自动生成）: " _custom_token || _custom_token=""
+                    _custom_token="$(printf '%s' "$_custom_token" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+                    if [ "$_custom_token" = "q" ] || [ "$_custom_token" = "Q" ]; then
+                        info "已切换为自动生成/保留默认鉴权密码"
+                        break
+                    fi
+                    if [ -z "$_custom_token" ]; then
+                        warn "鉴权密码不能为空，请重新输入（或输入 q 改为自动生成）"
+                        continue
+                    fi
+                    if [ "${#_custom_token}" -lt 6 ]; then
+                        warn "自定义鉴权密码长度小于 6 位，安全性较低（已按你的输入保存，可随时编辑 ${MOSS_HOME}/access_token 修改）"
+                    fi
+                    if _write_access_token "$_custom_token"; then
+                        ok "已保存自定义鉴权密码到 ${MOSS_HOME}/access_token (0600)"
+                        break
+                    else
+                        warn "鉴权密码包含非法字符，请重新输入"
+                    fi
+                done
+                unset _custom_token
+            fi
+        fi
+        ok "安装配置已确认：监听 ${BIND_HOST}:${PORT}"
+    fi
+
+    export MOSS_HOST="$BIND_HOST"
+    export MOSS_PORT="$PORT"
+    if [ -f "$MOSS_HOME/env.sh" ]; then
+        "$APP_PYTHON" - "$MOSS_HOME/env.sh" "$BIND_HOST" "$PORT" <<'PYENV' 2>/dev/null || true
+import re, sys
+path, host, port = sys.argv[1], sys.argv[2], sys.argv[3]
+text = open(path, encoding="utf-8").read()
+text = re.sub(r"^export MOSS_HOST=.*\n?", "", text, flags=re.M)
+text = re.sub(r"^export MOSS_PORT=.*\n?", "", text, flags=re.M)
+if text and not text.endswith("\n"):
+    text += "\n"
+text += f"export MOSS_HOST='{host}'\nexport MOSS_PORT='{port}'\n"
+open(path, "w", encoding="utf-8").write(text)
+PYENV
+    fi
+}
+
 _preflight_checks
+_prompt_service_config
 
 # ─── Step 2: Install MOSS ───────────────────────────────────────────────
 
@@ -2070,61 +2174,21 @@ _register_port() {
 
 _ensure_access_token() {
     # Ensure $MOSS_HOME/access_token exists (0600) and return the token without writing it to install logs.
+    if [ -n "${MOSS_ACCESS_TOKEN:-}" ]; then
+        _write_access_token "$MOSS_ACCESS_TOKEN" || true
+    fi
     MOSS_HOME="$MOSS_HOME" PYTHONPATH="$PROJECT_DIR" "$APP_PYTHON" -c \
         "import moss.access_gate as g; print(g.load_token())" 2>/dev/null || true
 }
 
 HOST_IP="$(hostname -i 2>/dev/null | awk '{print $1}')"
 [ -n "$HOST_IP" ] || HOST_IP="127.0.0.1"
-PORT="${MOSS_PORT:-8602}"
-BIND_HOST="${MOSS_HOST:-0.0.0.0}"
-
-# Interactive selection for bind host (127.0.0.1 vs 0.0.0.0) and port when not preset via env.
-if [ "$INTERACTIVE" = "1" ] && [ "${MOSS_SKIP_START:-0}" != "1" ]; then
-    if [ -z "$_MOSS_HOST_PRESET" ]; then
-        printf '\n'
-        printf '%b\n' "  ${BOLD}选择 Web 服务监听范围：${NC}"
-        printf '%b\n' "    ${CYAN}[1]${NC} 仅本机访问  ${DIM}(127.0.0.1 — 更安全，适合本机或 SSH 端口转发)${NC}"
-        printf '%b\n' "    ${CYAN}[2]${NC} 全网卡监听  ${DIM}(0.0.0.0   — 允许局域网/远程访问，非本机需输入鉴权密码)${NC}"
-        read -p "  请选择监听方式 [1/2，默认 2]: " _host_choice || _host_choice="2"
-        case "${_host_choice:-2}" in
-            1|local|localhost|127.0.0.1) BIND_HOST="127.0.0.1" ;;
-            *) BIND_HOST="0.0.0.0" ;;
-        esac
-    fi
-    if [ -z "$_MOSS_PORT_PRESET" ]; then
-        read -p "  监听端口 [${PORT}]: " _port_choice || _port_choice=""
-        if [ -n "$_port_choice" ]; then
-            if [[ "$_port_choice" =~ ^[0-9]+$ ]] && [ "$_port_choice" -ge 1 ] && [ "$_port_choice" -le 65535 ]; then
-                PORT="$_port_choice"
-            else
-                warn "无效端口 '$_port_choice'，沿用默认端口 ${PORT}"
-            fi
-        fi
-    fi
-fi
-
-export MOSS_HOST="$BIND_HOST"
-export MOSS_PORT="$PORT"
+PORT="${PORT:-${MOSS_PORT:-8602}}"
+BIND_HOST="${BIND_HOST:-${MOSS_HOST:-0.0.0.0}}"
 if [ "$BIND_HOST" = "127.0.0.1" ]; then
     DISPLAY_URL="http://127.0.0.1:${PORT}"
 else
     DISPLAY_URL="http://${HOST_IP}:${PORT}"
-fi
-
-# Persist chosen host & port into $MOSS_HOME/env.sh so restart_moss.sh remembers them.
-if [ -f "$MOSS_HOME/env.sh" ]; then
-    "$APP_PYTHON" - "$MOSS_HOME/env.sh" "$BIND_HOST" "$PORT" <<'PYENV' 2>/dev/null || true
-import re, sys
-path, host, port = sys.argv[1], sys.argv[2], sys.argv[3]
-text = open(path, encoding="utf-8").read()
-text = re.sub(r"^export MOSS_HOST=.*\n?", "", text, flags=re.M)
-text = re.sub(r"^export MOSS_PORT=.*\n?", "", text, flags=re.M)
-if text and not text.endswith("\n"):
-    text += "\n"
-text += f"export MOSS_HOST='{host}'\nexport MOSS_PORT='{port}'\n"
-open(path, "w", encoding="utf-8").write(text)
-PYENV
 fi
 
 MOSS_HOST_USER="$(id -un 2>/dev/null || whoami 2>/dev/null || echo shared)"

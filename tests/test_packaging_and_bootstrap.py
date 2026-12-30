@@ -319,3 +319,127 @@ def test_bootstrap_prints_bind_host_port_and_access_token_without_logging_secret
     assert "export MOSS_PORT='8765'" in (moss_home / "env.sh").read_text(encoding="utf-8")
     # Secret token must never leak into bootstrap install log.
     assert token not in log_file.read_text(encoding="utf-8")
+
+
+def test_bootstrap_persists_custom_access_token_from_env_and_overwrites_safely(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    moss_home = tmp_path / "moss"
+    moss_home.mkdir()
+    token_file = moss_home / "access_token"
+    token_file.write_text("old-token-value\n", encoding="utf-8")
+    log_file = tmp_path / "bootstrap.log"
+    custom = "MyCustomMossPass_2026!"
+    env = {
+        **os.environ,
+        "HOME": str(home),
+        "MOSS_HOME": str(moss_home),
+        "MOSS_TOOL_HOME": str(tmp_path / "tools"),
+        "MOSS_AGENT_HOMES_DIR": str(tmp_path / "homes"),
+        "MOSS_HOST": "0.0.0.0",
+        "MOSS_PORT": "8610",
+        "MOSS_ACCESS_TOKEN": custom,
+        "MOSS_SKIP_INSTALL": "1",
+        "MOSS_SKIP_START": "1",
+        "MOSS_INSTALL_LOG": str(log_file),
+        "APP_PYTHON": sys.executable,
+        "NO_COLOR": "1",
+    }
+    env.pop("MOSS_ACCESS_GATE", None)
+
+    proc = subprocess.run(
+        ["bash", str(ROOT / "scripts" / "bootstrap.sh")],
+        cwd=str(ROOT),
+        env=env,
+        input="",
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert token_file.read_text(encoding="utf-8").strip() == custom
+    assert (token_file.stat().st_mode & 0o777) == 0o600
+    assert custom in proc.stdout
+    assert custom not in log_file.read_text(encoding="utf-8")
+
+
+def test_bootstrap_interactive_pty_selects_host_port_and_custom_token(tmp_path):
+    import pty
+    import select
+    import time
+
+    home = tmp_path / "home"
+    home.mkdir()
+    moss_home = tmp_path / "moss"
+    log_file = tmp_path / "bootstrap.log"
+    custom = "InteractiveToken_2026!"
+    env = {
+        **os.environ,
+        "HOME": str(home),
+        "MOSS_HOME": str(moss_home),
+        "MOSS_TOOL_HOME": str(tmp_path / "tools"),
+        "MOSS_AGENT_HOMES_DIR": str(tmp_path / "homes"),
+        "MOSS_SKIP_INSTALL": "1",
+        "MOSS_SKIP_START": "1",
+        "MOSS_INSTALL_LOG": str(log_file),
+        "APP_PYTHON": sys.executable,
+        "NO_COLOR": "1",
+    }
+    for var in ("MOSS_HOST", "MOSS_PORT", "MOSS_ACCESS_TOKEN", "MOSS_ACCESS_GATE"):
+        env.pop(var, None)
+
+    master_fd, slave_fd = pty.openpty()
+    proc = subprocess.Popen(
+        ["bash", str(ROOT / "scripts" / "bootstrap.sh")],
+        cwd=str(ROOT),
+        env=env,
+        stdin=slave_fd,
+        stdout=slave_fd,
+        stderr=slave_fd,
+        close_fds=True,
+    )
+    os.close(slave_fd)
+
+    answers = [
+        ("请选择监听方式", b"1\n"),
+        ("监听端口", b"8899\n"),
+        ("请选择鉴权方式", b"2\n"),
+        ("请输入自定义鉴权密码", (custom + "\n").encode("utf-8")),
+    ]
+    ans_idx = 0
+    buf = ""
+    deadline = time.time() + 45
+    try:
+        while time.time() < deadline:
+            r, _, _ = select.select([master_fd], [], [], 0.2)
+            if r:
+                try:
+                    chunk = os.read(master_fd, 4096).decode("utf-8", errors="replace")
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                buf += chunk
+                while ans_idx < len(answers) and answers[ans_idx][0] in buf:
+                    os.write(master_fd, answers[ans_idx][1])
+                    ans_idx += 1
+            elif proc.poll() is not None:
+                break
+        proc.wait(timeout=10)
+    finally:
+        try:
+            os.close(master_fd)
+        except OSError:
+            pass
+
+    assert proc.returncode == 0, buf
+    assert ans_idx == len(answers), f"Only answered {ans_idx}/{len(answers)} prompts:\n{buf}"
+    token_file = moss_home / "access_token"
+    assert token_file.read_text(encoding="utf-8").strip() == custom
+    assert (token_file.stat().st_mode & 0o777) == 0o600
+    assert "127.0.0.1 (仅本机访问)" in buf
+    assert "8899" in buf
+    assert custom in buf
+    assert "export MOSS_HOST='127.0.0.1'" in (moss_home / "env.sh").read_text(encoding="utf-8")
+    assert "export MOSS_PORT='8899'" in (moss_home / "env.sh").read_text(encoding="utf-8")
+    assert custom not in log_file.read_text(encoding="utf-8")

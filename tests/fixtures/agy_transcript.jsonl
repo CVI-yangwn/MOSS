@@ -1,0 +1,2 @@
+{"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT", "status": "DONE", "created_at": "2026-12-05T10:00:00Z", "content": "<USER_REQUEST>\nReply with the local smoke marker.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nSanitized native CLI metadata\n</ADDITIONAL_METADATA>"}
+{"step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE", "status": "DONE", "created_at": "2026-12-05T10:00:00Z", "model": "gemini-3.1-pro-low", "input_tokens": 15, "cache_read_tokens": 0, "output_tokens": 5, "content": "AGY_ADAPTER_SMOKE_OK"}

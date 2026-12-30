@@ -1,0 +1,356 @@
+
+/* Calm workspace surfaces. Legacy/eye-care palettes keep their own character. */
+[data-theme="codex-white"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-primary: #ffffff;
+  --bg-sidebar: #f7f7f8;
+  --bg-secondary: #fafafa;
+  --surface: #ffffff;
+  --bg-hover: #ededee;
+  --bg-active: #e7e7e9;
+  --bg-input: #ffffff;
+  --bg-code: #f5f5f6;
+  --bg-user: #f2f2f3;
+  --border: #d7d7da;
+  --border-light: #e9e9ec;
+  --text: #202123;
+  --text-primary: #202123;
+  --text-secondary: #515158;
+  --text-muted: #6b6b73;
+  --muted: #6b6b73;
+  --accent: #202123;
+  --accent-light: #3c3c43;
+  --accent-bg: #eeeeef;
+  --green: #23784a;
+  --red: #c23838;
+  --yellow: #82620b;
+  --purple: #7059a3;
+  --blue: #296bb0;
+  --cyan: #207b79;
+  --radius: 10px;
+  --radius-sm: 6px;
+  --radius-lg: 16px;
+  --focus-ring: #202123;
+  --control-border: #87878f;
+  --success-bg: #edf7f0;
+  --warning-bg: #fff7e3;
+  --error-bg: #fff0f0;
+  --info-bg: #eff5fc;
+}
+
+/* Distinguish the user's prompt from the agent's working transcript. */
+:is(:root:not([data-theme]), [data-theme="default"], [data-theme="codex-white"]) .msg.user {
+  max-width: min(760px, 86%);
+  margin-left: auto;
+  padding: 14px 18px;
+  border: 1px solid var(--border-light);
+  border-radius: 18px 18px 5px 18px;
+  background: var(--bg-user);
+}
+:is(:root:not([data-theme]), [data-theme="default"], [data-theme="codex-white"]) .msg.user .msg-body {
+  padding-left: 0;
+  margin-top: 8px;
+}
+:is(:root:not([data-theme]), [data-theme="default"], [data-theme="codex-white"]) .msg.user .msg-avatar {
+  display: none;
+}
+:is(:root:not([data-theme]), [data-theme="default"], [data-theme="codex-white"]) .msg.user .user-message-toggle { margin-left: 0; }
+:is(:root:not([data-theme]), [data-theme="default"], [data-theme="codex-white"]) .msg.user .user-message-body.is-collapsed::after { background: linear-gradient(transparent, var(--bg-user)); }
+:is(:root:not([data-theme]), [data-theme="default"], [data-theme="codex-white"]) .msg.assistant {
+  max-width: 860px;
+}
+:is(:root:not([data-theme]), [data-theme="default"], [data-theme="codex-white"]) .chat-messages {
+  padding-left: clamp(16px, 4vw, 44px);
+  padding-right: clamp(16px, 4vw, 44px);
+}
+:is(:root:not([data-theme]), [data-theme="default"], [data-theme="codex-white"]) .input-box {
+  border-radius: 16px;
+}
+@media (max-width: 600px) {
+  :is(:root:not([data-theme]), [data-theme="default"], [data-theme="codex-white"]) .msg.user { max-width: 92%; padding: 12px 14px; }
+}
+
+/* Long user prompts stay compact until the reader asks for the full text. */
+.user-message-body.is-collapsed {
+  max-height: 7.2em;
+  overflow: hidden;
+  position: relative;
+}
+.user-message-body.is-collapsed::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2.2em;
+  pointer-events: none;
+  background: linear-gradient(transparent, var(--bg));
+}
+.user-message-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0 34px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--bg-user);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.user-message-toggle:hover { color: var(--accent); background: var(--bg-hover); }
+.user-message-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (max-width: 600px) { .user-message-toggle { margin-left: 0; } }
+
+
+/* Warm default gets softer separators too, without changing the user's palette. */
+:root:not([data-theme]) { --border: #d7d0c6; --border-light: #eae5dc; }
+
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .sidebar-header {
+  border-bottom-color: var(--border-light);
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .sidebar-header .logo {
+  color: var(--text);
+  font-weight: 650;
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .sidebar-icon-btn {
+  background: transparent;
+  border-color: transparent;
+  border-radius: 8px;
+  transition: background .15s ease, color .15s ease;
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .sidebar-icon-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .session-item {
+  border-radius: 8px;
+  animation: none;
+  transition: background .15s ease, border-color .15s ease;
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .session-item:hover,
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .session-item:active {
+  transform: none;
+  box-shadow: none;
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .session-item.active {
+  background: var(--bg-active);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .main-tabs {
+  padding: 3px;
+  gap: 3px;
+  border-radius: 9px;
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .main-tab { border-radius: 6px; }
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .input-box {
+  border-radius: 16px;
+  background: var(--bg-input);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--text) 4%, transparent);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .input-box:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 8%, transparent);
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) :is(.btn-send, .btn-create, .btn-modal-create) {
+  box-shadow: none;
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .btn-send {
+  border-radius: 10px;
+  transition: background .15s ease;
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) :is(.btn-send, .btn-create, .btn-modal-create):hover:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .overlay {
+  background: color-mix(in srgb, var(--text) 26%, transparent);
+  backdrop-filter: blur(3px);
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) :is(.create-modal, .share-modal) {
+  border: 1px solid var(--border-light);
+  border-radius: 16px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .14);
+}
+.theme-card-desc, .theme-swatches { display: flex; }
+.theme-card { position: relative; }
+.theme-card.active { box-shadow: inset 0 0 0 1px var(--accent); }
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .home-stat {
+  background: var(--bg-secondary);
+  box-shadow: none;
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .home-stat:hover {
+  transform: none;
+  box-shadow: none;
+}
+.home-dash-actions { flex-wrap: wrap; }
+.home-dash-actions .btn-ghost { white-space: nowrap; }
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .home-dash { animation: none; }
+.home-dash-actions .btn-create { width: auto; height: auto; min-height: 34px; padding: 6px 14px; white-space: nowrap; }
+
+/* Codex desktop reference: list selection stays quiet; content carries emphasis. */
+[data-theme="codex-white"] .session-item.active { box-shadow: none; }
+[data-theme="codex-white"] .main-header { border-bottom-color: var(--border-light); }
+[data-theme="codex-white"] .msg-user .msg-body { border-radius: 18px; }
+[data-theme="codex-white"] .status-bar {
+  background: var(--bg-secondary);
+  box-shadow: none;
+  backdrop-filter: none;
+  border-radius: 10px;
+}
+[data-theme="codex-white"] .status-bar .status-dot { box-shadow: none; }
+
+/* Progressive disclosure keeps low-frequency terminal actions discoverable. */
+.composer-controls { margin: 0 0 8px; }
+.composer-controls > summary {
+  width: fit-content;
+  min-height: 28px;
+  padding: 4px 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 20px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background .15s ease;
+}
+.composer-controls > summary:hover { background: var(--bg-hover); }
+.composer-controls > summary span { margin-left: 8px; color: var(--text-muted); font-size: 11px; }
+.composer-controls .ctrl-keys { padding: 8px 2px 0; }
+#app :is(button, summary):not(:disabled) { touch-action: manipulation; }
+#app :is(.sidebar-icon-btn, .btn-ghost, .ctrl-key):active:not(:disabled) { background: var(--bg-active); }
+.theme-card:active { background: var(--bg-active); }
+
+[data-theme="codex-white"] #app :is(input:not([type="checkbox"]):not([type="radio"]), select) {
+  color: var(--text);
+  background-color: var(--bg-input);
+}
+[data-theme="codex-white"] .input-box textarea { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.6; }
+
+/* Practical UI: preserve density, but distinguish title from supporting facts.
+   Metadata wraps by whole field, never by word; menus keep their stacking. */
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .session-item .meta {
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  row-gap: 3px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+/* Component consistency pass: one quiet surface language across tabs, menus,
+   tool output and modal forms. Keep dimensions close to the existing layout. */
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .main-tabs,
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .session-scope-tabs {
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-light);
+  box-shadow: none;
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .main-tabs button,
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .session-scope-tabs button {
+  transition: background .14s ease, color .14s ease;
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .main-tabs button.active,
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .session-scope-tabs button.active {
+  box-shadow: none;
+  color: var(--text);
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .session-action-popover,
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .create-modal,
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .share-modal {
+  border-color: var(--border);
+  box-shadow: 0 14px 38px color-mix(in srgb, var(--text) 14%, transparent);
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .session-action-popover button {
+  min-height: 36px;
+  border-radius: 5px;
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .session-action-popover button:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .session-action-popover button.danger:hover {
+  background: var(--error-bg);
+  color: var(--red);
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .tool-block {
+  border-color: var(--border-light);
+  border-radius: 7px;
+  background: var(--bg-secondary);
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .tool-header {
+  min-height: 38px;
+  background: transparent;
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .tool-header:hover {
+  background: var(--bg-hover);
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .tool-body {
+  border-top: 1px solid var(--border-light);
+  background: var(--bg-code);
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .composer-controls {
+  border-color: var(--border-light);
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .input-box {
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--text) 6%, transparent);
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .create-modal input:focus,
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .create-modal select:focus {
+  outline: 2px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  outline-offset: 1px;
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .session-item .meta > span {
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .session-name-text {
+  font-size: 13px;
+  font-weight: 600;
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .session-runtime {
+  text-transform: none;
+  font-size: 10px;
+  font-weight: 500;
+}
+/* Stable interaction geometry: no bouncing avatars or glowing buttons. */
+:is(:root:not([data-theme]), [data-theme="codex-white"]) .msg:hover .msg-avatar {
+  transform: none;
+}
+:is(:root:not([data-theme]), [data-theme="codex-white"]) :is(.btn-send, .btn-create, .btn-modal-create):hover:not(:disabled),
+:is(:root:not([data-theme]), [data-theme="codex-white"]) :is(.btn-send, .btn-create, .btn-modal-create):active:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+}
+
+/* A consistent keyboard focus indicator, without mouse-click outlines. */
+#app :is(button, summary, [role="button"], [role="tab"], a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent));
+  outline-offset: 3px;
+}
+#app .input-box textarea:focus-visible { outline: none; }
+#app button:disabled { cursor: not-allowed; }
+.chat-messages, .session-list, .settings-view { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.chat-messages { scroll-padding-bottom: 24px; }
+
+@media (max-width: 768px) {
+  .theme-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .theme-card { min-height: 104px; }
+  .composer-controls > summary { min-height: 44px; display: flex; align-items: center; flex-wrap: wrap; }
+  .composer-controls .ctrl-key { min-height: 44px; min-width: 44px; }
+  .composer-controls .ctrl-keys { gap: 8px; }
+  [data-theme="codex-white"] .input-box textarea { font-size: 16px; }
+  #app .settings-view :is(input:not([type="checkbox"]):not([type="radio"]), select) { font-size: 16px !important; min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #app *, #app *::before, #app *::after, #app-loading * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

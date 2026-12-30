@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MOSS 多窗口</title>
+<link rel="icon" href="/static/favicon.png">
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--border:#d9dde3;--text:#1f2328;--muted:#656d76;--accent:#2f6feb;--head:#eef1f5}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--text:#e6edf3;--muted:#8b949e;--accent:#4c8dff;--head:#1c2230}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans CJK SC",sans-serif;overflow:hidden}
+.bar{height:42px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--border);background:var(--panel)}
+.bar h1{font-size:14px;margin:0 8px 0 0}
+button,.btn{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:4px 10px;cursor:pointer;text-decoration:none}
+button:hover,.btn:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.spacer{flex:1}
+.muted{color:var(--muted)}
+#ws{position:absolute;top:42px;left:0;right:0;bottom:0}
+.win{position:absolute;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.12);overflow:hidden;min-width:280px;min-height:180px}
+.win.active{border-color:var(--accent);box-shadow:0 8px 28px rgba(47,111,235,.25)}
+.win-head{height:30px;flex:none;display:flex;align-items:center;gap:6px;padding:0 6px 0 10px;background:var(--head);cursor:move;user-select:none;border-bottom:1px solid var(--border)}
+.win-idx{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:4px;font-size:11px;font-weight:700;background:var(--border);color:var(--text);flex:none}
+.win.active .win-idx{background:var(--accent);color:#fff}
+.win-title{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}
+.win-sub{color:var(--muted);font-weight:400;margin-left:6px}
+.win-head button{padding:1px 7px;font-size:12px}
+.win-head button.on{border-color:var(--accent);color:var(--accent)}
+.win iframe{flex:1;border:0;width:100%;background:var(--panel)}
+.rz{position:absolute;z-index:2}
+.rz-e{top:30px;right:0;width:6px;bottom:12px;cursor:ew-resize}
+.rz-s{left:0;bottom:0;height:6px;right:12px;cursor:ns-resize}
+.rz-se{right:0;bottom:0;width:14px;height:14px;cursor:nwse-resize}
+#shield{position:fixed;inset:0;z-index:100000;display:none}
+#picker{position:absolute;top:46px;left:12px;z-index:100001;width:440px;max-height:70vh;overflow:auto;background:var(--panel);border:1px solid var(--border);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.18);display:none}
+#picker input{width:calc(100% - 16px);margin:8px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text)}
+.pick{padding:7px 12px;cursor:pointer;border-top:1px solid var(--border)}
+.pick:hover{background:var(--head)}
+.pick small{color:var(--muted);display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pick.open{opacity:.5}
+.empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:var(--muted)}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:100002;padding:7px 14px;border-radius:8px;background:rgba(24,28,36,.92);color:#fff;font-size:12.5px;box-shadow:0 8px 24px rgba(0,0,0,.24);pointer-events:none;opacity:0;transition:opacity .18s}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="bar">
+  <a class="btn" href="/">← 返回</a>
+  <h1>多窗口</h1>
+  <button class="primary" id="addBtn">+ 添加会话</button>
+  <button id="tileBtn" title="把所有窗口自动铺满">平铺</button>
+  <button id="cascadeBtn">层叠</button>
+  <span class="spacer"></span>
+  <span class="muted">Ctrl+Shift+[ / ] 切换对话框 · 拖标题栏移动 · 拖边缘/右下角调整大小 · 双击最大化</span>
+</div>
+<div id="ws"><div class="empty" id="empty"><div>还没有窗口</div><button class="primary" id="emptyAdd">添加会话</button></div></div>
+<div id="picker"><input id="pq" placeholder="搜索会话（标题 / 目录 / tmux）"><div id="plist"></div></div>
+<div id="shield"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+(() => {
+  const LS = 'moss_multi_layout';
+  const HEAD = 30, MIN_W = 280, MIN_H = 180;
+  const ws = document.getElementById('ws');
+  const shield = document.getElementById('shield');
+  const picker = document.getElementById('picker');
+  const pq = document.getElementById('pq');
+  const plist = document.getElementById('plist');
+  const emptyEl = document.getElementById('empty');
+  const toastEl = document.getElementById('toast');
+  let toastTimer = 0;
+  function showToast(msg) {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+  }
+  let wins = [];       // {id, sid, harness, title, sub, mode, x, y, w, h, z, max}
+  let topZ = 1;
+  let sessions = [];
+
+  // Same auth hint the main page sends (see index.html fetch shim).
+  function api(url) {
+    const hint = localStorage.getItem('moss_login_hint');
+    const headers = hint ? { 'X-MOSS-Username': hint, 'X-MOSS-User-Id': 'user:' + hint.toLowerCase() } : {};
+    return fetch(url, { headers }).then(r => r.ok ? r.json() : []);
+  }
+  function save() {
+    try { localStorage.setItem(LS, JSON.stringify(wins.map(({ el, frame, ...w }) => w))); } catch {}
+  }
+  function frameUrl(w) {
+    const sid = encodeURIComponent(w.sid);
+    return w.mode === 'term'
+      ? `/terminal/?mode=remote&session=${sid}&harness=${encodeURIComponent(w.harness || '')}`
+      : `/?session=${sid}&harness=${encodeURIComponent(w.harness)}&embed=1`;
+  }
+  function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+  function place(w) {
+    const el = w.el;
+    if (w.max) {
+      Object.assign(el.style, { left: '0px', top: '0px', width: ws.clientWidth + 'px', height: ws.clientHeight + 'px' });
+    } else {
+      Object.assign(el.style, { left: w.x + 'px', top: w.y + 'px', width: w.w + 'px', height: w.h + 'px' });
+    }
+    el.style.zIndex = w.z;
+  }
+  function focus(w) {
+    if (w.z !== topZ) w.z = ++topZ;
+    wins.forEach(o => o.el.classList.toggle('active', o === w));
+    place(w);
+    save();
+  }
+  function clamp(w) {
+    const W = ws.clientWidth, H = ws.clientHeight;
+    w.w = Math.max(MIN_W, Math.min(w.w, W));
+    w.h = Math.max(MIN_H, Math.min(w.h, H));
+    w.x = Math.max(0, Math.min(w.x, W - 80));
+    w.y = Math.max(0, Math.min(w.y, H - HEAD));
+  }
+
+  // Drag/resize via pointer events. The shield covers all iframes while a
+  // gesture is active; otherwise the iframe under the cursor eats the moves.
+  function gesture(e, w, kind) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    focus(w);
+    if (w.max && kind === 'move') {
+      // Pull a maximized window out under the cursor, like a desktop WM.
+      const ratio = (e.clientX) / ws.clientWidth;
+      w.max = false;
+      w.x = e.clientX - w.w * ratio;
+      w.y = 0;
+    }
+    const sx = e.clientX, sy = e.clientY, o = { x: w.x, y: w.y, w: w.w, h: w.h };
+    shield.style.display = 'block';
+    shield.style.cursor = kind === 'move' ? 'move' : getComputedStyle(e.target).cursor;
+    const onMove = ev => {
+      const dx = ev.clientX - sx, dy = ev.clientY - sy;
+      if (kind === 'move') { w.x = o.x + dx; w.y = o.y + dy; }
+      if (kind.includes('e')) w.w = o.w + dx;
+      if (kind.includes('s')) w.h = o.h + dy;
+      clamp(w);
+      place(w);
+    };
+    const onUp = () => {
+      shield.style.display = 'none';
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      save();
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  }
+
+  function mount(w) {
+    const el = document.createElement('div');
+    el.className = 'win';
+    el.innerHTML = `
+      <div class="win-head">
+        <span class="win-idx" title="Ctrl+Shift+[ / ] 切换窗口对话框"></span>
+        <span class="win-title">${esc(w.title)}<span class="win-sub">${esc(w.sub)}</span></span>
+        <button data-a="chat" title="Chat 视图">Chat</button>
+        <button data-a="term" title="Remote 终端">Remote</button>
+        <button data-a="reload" title="重新加载">↻</button>
+        <button data-a="open" title="在主页面打开">↗</button>
+        <button data-a="close" title="关闭">✕</button>
+      </div>
+      <iframe allow="clipboard-read; clipboard-write; microphone"></iframe>
+      <div class="rz rz-e"></div><div class="rz rz-s"></div><div class="rz rz-se"></div>`;
+    w.el = el;
+    w.frame = el.querySelector('iframe');
+    w.frame.src = frameUrl(w);
+    const head = el.querySelector('.win-head');
+    const sync = () => head.querySelectorAll('[data-a=chat],[data-a=term]')
+      .forEach(b => b.classList.toggle('on', b.dataset.a === w.mode));
+    sync();
+    head.addEventListener('pointerdown', e => { if (!e.target.closest('button')) gesture(e, w, 'move'); });
+    head.addEventListener('dblclick', e => {
+      if (e.target.closest('button')) return;
+      w.max = !w.max; focus(w);
+    });
+    head.addEventListener('click', e => {
+      const a = e.target.closest('button')?.dataset.a;
+      if (!a) return;
+      if (a === 'close') { el.remove(); wins = wins.filter(o => o !== w); syncIndices(); refreshEmpty(); save(); return; }
+      if (a === 'open') { window.open(`/?session=${encodeURIComponent(w.sid)}&harness=${encodeURIComponent(w.harness)}`, '_blank'); return; }
+      if (a === 'reload') { w.frame.src = frameUrl(w); return; }
+      if (a !== w.mode) { w.mode = a; w.frame.src = frameUrl(w); sync(); save(); }
+    });
+    el.querySelector('.rz-e').addEventListener('pointerdown', e => gesture(e, w, 'e'));
+    el.querySelector('.rz-s').addEventListener('pointerdown', e => gesture(e, w, 's'));
+    el.querySelector('.rz-se').addEventListener('pointerdown', e => gesture(e, w, 'se'));
+    // Clicking into an iframe doesn't bubble out; focus the window on blur.
+    el.addEventListener('pointerdown', () => focus(w), true);
+    ws.appendChild(el);
+    place(w);
+    syncIndices();
+  }
+  function syncIndices() {
+    wins.forEach((w, i) => {
+      const idx = w.el?.querySelector('.win-idx');
+      if (idx) {
+        idx.textContent = String(i + 1);
+        idx.title = `窗口 ${i + 1} · Ctrl+Shift+[ / ] 切换对话框`;
+      }
+    });
+  }
+  function activeWin() {
+    if (!wins.length) return null;
+    return wins.reduce((best, o) => (!best || (o.z || 0) > (best.z || 0) ? o : best), null);
+  }
+  function focusWindowComposer(w) {
+    if (!w) return false;
+    focus(w);
+    try { w.frame?.focus(); } catch {}
+    try { w.frame?.contentWindow?.focus(); } catch {}
+    if (w.mode === 'chat') {
+      try { w.frame?.contentWindow?.postMessage({ type: 'moss:focus-composer-now' }, window.location.origin); } catch {}
+    }
+    return true;
+  }
+  function parseShortcut(e) {
+    if (!e || !e.ctrlKey || !e.shiftKey || e.metaKey || e.altKey || e.isComposing || e.repeat) return null;
+    if (e.code === 'BracketLeft') return { mode: 'prev' };
+    if (e.code === 'BracketRight') return { mode: 'next' };
+    return null;
+  }
+  function handleShortcut(req, sourceWin) {
+    if (!req || !wins.length) return false;
+    const fromFrame = sourceWin && sourceWin !== window
+      ? wins.find(o => o.frame && o.frame.contentWindow === sourceWin)
+      : null;
+    const cur = fromFrame || activeWin() || wins[0];
+    if (req.mode === 'prev' || req.mode === 'next') {
+      const chatWins = wins.filter(o => o.mode === 'chat');
+      if (!chatWins.length) {
+        const idx = Math.max(0, wins.indexOf(cur));
+        const step = req.mode === 'prev' ? -1 : 1;
+        focusWindowComposer(wins[(idx + step + wins.length) % wins.length]);
+        showToast('当前都是 Remote 终端窗口，点击窗口标题栏 Chat 可切换对话');
+        return true;
+      }
+      // If triggered outside any iframe (e.g. top bar) and active window is Chat,
+      // focus its composer directly first.
+      if (!fromFrame && cur && cur.mode === 'chat') {
+        return focusWindowComposer(cur);
+      }
+      // If triggered inside a Chat window whose focus is not yet in its composer,
+      // focus this window's composer first.
+      if (fromFrame && fromFrame.mode === 'chat' && !req.alreadyInComposer) {
+        return focusWindowComposer(fromFrame);
+      }
+      const startIdx = Math.max(0, wins.indexOf(cur));
+      const dir = req.mode === 'prev' ? -1 : 1;
+      for (let step = 1; step <= wins.length; step++) {
+        const cand = wins[(startIdx + dir * step + wins.length * 2) % wins.length];
+        if (cand && cand.mode === 'chat') {
+          return focusWindowComposer(cand);
+        }
+      }
+      return focusWindowComposer(chatWins[0]);
+    }
+    return false;
+  }
+  window.addEventListener('keydown', e => {
+    const sc = parseShortcut(e);
+    if (!sc) return;
+    e.preventDefault();
+    e.stopPropagation();
+    handleShortcut({ ...sc, from: 'multi', alreadyInComposer: false }, window);
+  });
+  window.addEventListener('message', event => {
+    if (event.origin !== window.location.origin) return;
+    const data = event.data;
+    if (!data || typeof data !== 'object') return;
+    if (data.type === 'moss:focus-composer') {
+      handleShortcut(data, event.source);
+    } else if (data.type === 'moss:pane-focused') {
+      const w = wins.find(o => o.frame && o.frame.contentWindow === event.source);
+      if (w) focus(w);
+    }
+  });
+  window.addEventListener('blur', () => {
+    setTimeout(() => {
+      const w = wins.find(o => o.frame === document.activeElement);
+      if (w) focus(w);
+    }, 0);
+  });
+
+  function refreshEmpty() { emptyEl.style.display = wins.length ? 'none' : 'flex'; }
+  function harnessOf(s) { return String(s.harness || s.kind || 'claude').toLowerCase(); }
+  function sidOf(s) { return s.localSessionId || s.sessionId || ''; }
+  function describe(s) {
+    return { title: s.title || s.cwdShort || sidOf(s).slice(0, 8), sub: [s.inTmux || s.tmuxSession, s.model].filter(Boolean).join(' · ') };
+  }
+
+  function addWindow(s) {
+    const n = wins.length;
+    const W = ws.clientWidth, H = ws.clientHeight;
+    const w = {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      sid: sidOf(s), harness: harnessOf(s), pid: Number(s.pid || 0), pane: s.inTmux || s.tmuxSession || '',
+      ...describe(s), mode: 'chat',
+      x: 24 + (n % 8) * 32, y: 16 + (n % 8) * 28,
+      w: Math.min(720, W - 48), h: Math.min(560, H - 32), z: ++topZ, max: false,
+    };
+    clamp(w);
+    wins.push(w);
+    mount(w);
+    focus(w);
+    refreshEmpty();
+  }
+
+  // Grid that keeps cells closest to square for the current viewport.
+  function tile() {
+    const n = wins.length;
+    if (!n) return;
+    const W = ws.clientWidth, H = ws.clientHeight, gap = 6;
+    let cols = 1;
+    while (cols * cols < n * (W / H)) cols++;
+    cols = Math.min(cols, n);
+    const rows = Math.ceil(n / cols);
+    const cw = (W - gap * (cols + 1)) / cols, ch = (H - gap * (rows + 1)) / rows;
+    wins.forEach((w, i) => {
+      w.max = false;
+      w.x = gap + (i % cols) * (cw + gap);
+      w.y = gap + Math.floor(i / cols) * (ch + gap);
+      w.w = Math.max(MIN_W, cw); w.h = Math.max(MIN_H, ch);
+      place(w);
+    });
+    save();
+  }
+  function cascade() {
+    const W = ws.clientWidth, H = ws.clientHeight;
+    wins.forEach((w, i) => {
+      w.max = false;
+      w.x = 24 + (i % 10) * 32; w.y = 16 + (i % 10) * 28;
+      w.w = Math.min(720, W - 48); w.h = Math.min(560, H - 32);
+      w.z = ++topZ;
+      clamp(w); place(w);
+    });
+    save();
+  }
+
+  async function loadSessions() {
+    const harnesses = ['claude', 'codex'];
+    const lists = await Promise.all(harnesses.map(h =>
+      api(`/api/agent/sessions?harness=${h}&include_dead=false`).catch(() => [])));
+    sessions = lists.flat().filter(s => s && sidOf(s) && s.alive !== false);
+    followRotations();
+    return sessions;
+  }
+
+  // /clear and /new keep the process and pane but switch to a new session id.
+  // Re-point a window whose id vanished at the live session on the same pane+pid.
+  function followRotations() {
+    if (!sessions.length) return;
+    const live = new Set(sessions.map(sidOf));
+    for (const w of wins) {
+      const s = sessions.find(o => sidOf(o) === w.sid);
+      if (s) { w.pid = Number(s.pid || 0); w.pane = s.inTmux || s.tmuxSession || w.pane; continue; }
+      if (live.has(w.sid) || !w.pane || !w.pid) continue;
+      const next = sessions.find(o => harnessOf(o) === w.harness && Number(o.pid || 0) === w.pid
+        && (o.inTmux || o.tmuxSession) === w.pane);
+      if (!next) continue;
+      w.sid = sidOf(next);
+      Object.assign(w, describe(next));
+      w.el.querySelector('.win-title').innerHTML = `${esc(w.title)}<span class="win-sub">${esc(w.sub)}</span>`;
+      w.frame.src = frameUrl(w);
+      save();
+    }
+  }
+
+  function renderPicker() {
+    const q = pq.value.trim().toLowerCase();
+    const open = new Set(wins.map(w => w.sid));
+    const rows = sessions
+      .filter(s => !q || [s.title, s.cwd, s.inTmux, s.tmuxSession, sidOf(s)].some(v => String(v || '').toLowerCase().includes(q)))
+      .sort((a, b) => String(b.lastActivity || '').localeCompare(String(a.lastActivity || '')));
+    plist.innerHTML = rows.length ? rows.map((s, i) => {
+      const d = describe(s);
+      return `<div class="pick${open.has(sidOf(s)) ? ' open' : ''}" data-i="${i}">
+        <b>${esc(d.title)}</b> <span class="muted">${esc(harnessOf(s))}</span>
+        <small>${esc(d.sub)} · ${esc(s.cwd || '')}</small></div>`;
+    }).join('') : '<div class="pick muted">没有在线会话</div>';
+    plist.querySelectorAll('.pick[data-i]').forEach(el => el.addEventListener('click', () => {
+      addWindow(rows[Number(el.dataset.i)]);
+      hidePicker();
+    }));
+  }
+  function hidePicker() { picker.style.display = 'none'; }
+  async function showPicker() {
+    picker.style.display = 'block';
+    pq.value = '';
+    plist.innerHTML = '<div class="pick muted">加载中…</div>';
+    pq.focus();
+    await loadSessions();
+    renderPicker();
+  }
+  pq.addEventListener('input', renderPicker);
+  pq.addEventListener('keydown', e => { if (e.key === 'Escape') hidePicker(); });
+  document.addEventListener('pointerdown', e => {
+    if (picker.style.display === 'block' && !picker.contains(e.target) && !e.target.closest('#addBtn,#emptyAdd')) hidePicker();
+  });
+  document.getElementById('addBtn').addEventListener('click', showPicker);
+  document.getElementById('emptyAdd').addEventListener('click', showPicker);
+  document.getElementById('tileBtn').addEventListener('click', tile);
+  document.getElementById('cascadeBtn').addEventListener('click', cascade);
+  window.addEventListener('resize', () => wins.forEach(w => { clamp(w); place(w); }));
+
+  // Restore the saved layout.
+  try {
+    const saved = JSON.parse(localStorage.getItem(LS) || '[]');
+    for (const w of Array.isArray(saved) ? saved : []) {
+      if (!w || !w.sid) continue;
+      topZ = Math.max(topZ, Number(w.z) || 1);
+      clamp(w);
+      wins.push(w);
+      mount(w);
+    }
+  } catch {}
+  refreshEmpty();
+  loadSessions();
+  setInterval(() => { if (document.visibilityState === 'visible' && wins.length) loadSessions(); }, 10000);
+})();
+</script>
+</body>
+</html>

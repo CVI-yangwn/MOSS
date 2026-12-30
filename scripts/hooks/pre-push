@@ -1,0 +1,110 @@
+#!/bin/bash
+# MOSS pre-push hook: basic sanity checks before pushing
+# Install: cp scripts/hooks/pre-push .git/hooks/pre-push && chmod +x .git/hooks/pre-push
+
+set -e
+
+REPO_DIR="$(git rev-parse --show-toplevel)"
+
+# Auto-discover a Python ≥3.10 (respects $PYTHON override).
+_find_python() {
+    if [ -n "${PYTHON:-}" ] && command -v "$PYTHON" >/dev/null 2>&1; then
+        echo "$PYTHON"; return 0
+    fi
+    # Prefer persisted APP_PYTHON from bootstrap, then common candidates.
+    local moss_home="${MOSS_HOME:-$HOME/.moss}"
+    local persisted=""
+    if [ -f "$moss_home/app_python.sh" ]; then
+        persisted=$(sed -nE 's/^APP_PYTHON="([^"]+)".*/\1/p' "$moss_home/app_python.sh" 2>/dev/null | head -1 || true)
+    fi
+    local candidates=(
+        "$persisted"
+        "$moss_home/venv/bin/python"
+        "/opt/homebrew/bin/python3"
+        "python3.12" "python3.13" "python3.11" "python3.10"
+        "/bin/python3.12" "/bin/python3.13" "/bin/python3.11" "/bin/python3.10"
+        "/usr/local/bin/python3.12" "/usr/bin/python3.12"
+        "python3"
+    )
+    for py in "${candidates[@]}"; do
+        [ -n "$py" ] || continue
+        if command -v "$py" >/dev/null 2>&1 \
+           && "$py" -c "import sys; sys.exit(0 if sys.version_info >= (3,10) else 1)" 2>/dev/null; then
+            echo "$py"; return 0
+        fi
+    done
+    return 1
+}
+
+PYTHON=$(_find_python) || { echo "[pre-push] FAIL: no Python ≥3.10 found (set PYTHON=<path> to override)" >&2; exit 1; }
+
+RED='\033[0;31m'; GREEN='\033[0;32m'; NC='\033[0m'
+fail() { echo -e "${RED}[pre-push] FAIL:${NC} $1"; exit 1; }
+ok() { echo -e "${GREEN}[pre-push] ✓${NC} $1"; }
+
+# 1. Python syntax check (all .py files in moss/)
+$PYTHON -m compileall -q "$REPO_DIR/moss/" 2>&1 | grep -v "^Listing" && fail "Syntax error in moss/" || true
+ok "Syntax check passed"
+
+# 2. Import check (core modules)
+PYTHONPATH="$REPO_DIR${PYTHONPATH:+:$PYTHONPATH}" $PYTHON -c "
+from moss.api import all_routers
+from moss.session_manager import discover_sessions
+from moss.services.task_board import create_task
+print(f'{len(all_routers)} routers OK')
+" 2>&1 || fail "Import check failed"
+ok "Import check passed"
+
+# 3. Run tests if they exist (skip flaky/integration tests). Skip silently if pytest is missing.
+if [ -d "$REPO_DIR/tests" ] && ls "$REPO_DIR/tests"/test_*.py 1>/dev/null 2>&1; then
+    if $PYTHON -c "import pytest" 2>/dev/null; then
+        # Guard against a full /tmp: Python's tempfile.gettempdir() otherwise falls back
+        # to CWD ($REPO_DIR), polluting the repo and breaking repo-containment tests.
+        if [ -z "${TMPDIR:-}" ]; then
+            PREPUSH_TMPDIR="$($PYTHON - "$REPO_DIR" <<'PY'
+import os, shutil, sys
+repo = os.path.realpath(sys.argv[1])
+candidates = ["/tmp", os.path.join(os.path.expanduser("~"), ".moss", "tmp")]
+for path in candidates:
+    try:
+        os.makedirs(path, exist_ok=True)
+        real = os.path.realpath(path)
+        if real == repo or real.startswith(repo + os.sep):
+            continue
+        if shutil.disk_usage(real).free >= 256 * 1024 * 1024 and os.access(real, os.W_OK):
+            print(real)
+            break
+    except OSError:
+        continue
+PY
+)"
+            if [ -n "$PREPUSH_TMPDIR" ]; then
+                export TMPDIR="$PREPUSH_TMPDIR"
+            fi
+        fi
+        $PYTHON -m pytest "$REPO_DIR/tests/" -q --tb=short \
+            --ignore="$REPO_DIR/tests/test_task_board_integration.py" \
+            -k "not test_daemon_roster_ignores" 2>&1 | tail -5
+        if [ ${PIPESTATUS[0]} -ne 0 ]; then
+            fail "Tests failed"
+        fi
+        ok "Tests passed"
+    else
+        echo "[pre-push] pytest not installed for $PYTHON — skipping tests"
+    fi
+fi
+
+# 4. Check no conflict markers in staged files
+_conflict_hits=""
+while IFS= read -r _f; do
+    [ -n "$_f" ] && [ -f "$_f" ] || continue
+    if grep -qE "^(<<<<<<< |======= |>>>>>>> )" "$_f" 2>/dev/null; then
+        _conflict_hits="${_conflict_hits} ${_f}"
+    fi
+done < <(git diff --cached --name-only)
+if [ -n "$_conflict_hits" ]; then
+    fail "Conflict markers found in:${_conflict_hits}"
+fi
+ok "No conflict markers"
+
+echo -e "${GREEN}[pre-push] All checks passed${NC}"

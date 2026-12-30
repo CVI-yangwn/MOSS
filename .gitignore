@@ -1,0 +1,46 @@
+# Python build / cache
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+envs/
+
+# Test & coverage artifacts
+.pytest_cache/
+pytest-of-*/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Local secrets, certificates & environment
+.env
+.env.*
+!.env.example
+*.enc
+*.pem
+*.key
+certs/
+config/bos_config/
+
+# Runtime state, logs & downloaded binaries
+bin/ttyd
+data/
+persist/
+private/
+moss_uploads/
+*.log
+*.pid
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+models/
+
+# Editor / OS / local agent settings
+.claude/settings.local.json
+.DS_Store
+.vscode/
+.idea/

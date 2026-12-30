@@ -1,0 +1,365 @@
+#!/usr/bin/env python3
+"""Box-wide Claude SK source switcher.
+
+Sources live in the SAME providers.json that the claude-<user> multi-source
+launcher reads, so there is one list of sources, not two.
+
+Why it exists next to the launcher:
+  - the launcher (claude-<user>) only affects a CLI you start yourself;
+  - MOSS/网页-created Claude sessions authenticate through
+    $CLAUDE_CONFIG_DIR/api_key_helper.sh, single key, no menus.
+  This tool rewrites that helper (and the per-source model defaults in
+  settings.json), so one command moves every running session on this box.
+  Running sessions re-invoke the helper every
+  CLAUDE_CODE_API_KEY_HELPER_TTL_MS (default 5 min) — no restart needed.
+
+Storage (superset of the launcher's schema; the launcher ignores "env"):
+  {"default": "<name>",
+   "profiles": {"<name>": {"base_url": "...", "api_key": "...", "model": "",
+                           "env": {"ANTHROPIC_MODEL": "...", ...}}}}
+
+Owner selection: `-u <name>` picks an owner home explicitly. Without it, the
+single owner home on this box is used; if several exist you get the list.
+A per-owner `moss-sk-<name>` wrapper is generated so no env var is ever needed.
+
+Usage:
+  moss-sk [-u <owner>]                  list sources
+  moss-sk [-u <owner>] use <name>       switch every session of that owner
+  moss-sk [-u <owner>] add <name> <sk>  add a source (default MOSS_PROVIDER_BASE_URL)
+  moss-sk [-u <owner>] current          show the key the helper returns now
+  moss-sk owners                        list owner homes
+  moss-sk -h                            this help
+"""
+
+HELP = """moss-sk — 切换本机所有 Claude 会话用的 SK 来源（box 级）
+
+用法:
+  moss-sk [-u <owner>] [命令] [参数]
+  moss-sk-<owner> [命令] [参数]        已绑定 owner，不用 -u
+
+命令:
+  (无) / ls        列出 source、默认来源、helper 此刻在用哪个
+  use <name>       全局切到 <name>：重写 api_key_helper.sh + 同步模型默认值
+  add <name> <sk>  添加 source（网关默认 MOSS_PROVIDER_BASE_URL，模型默认值沿用当前）
+  current          打印 helper 此刻吐出的 key
+  owners           列出本机所有 owner home
+  -h, --help       这个帮助
+
+选项:
+  -u, --owner <name>   指定 owner（默认：本机唯一带 key 的 owner home）
+
+例:
+  moss-sk-alice                     # 现在在用哪把 key
+  moss-sk-alice use relay           # 切全局；跑着的会话 5 分钟内自动重读，不用重启
+  moss-sk-alice add default sk-xxx
+
+为什么需要它:
+  终端 claude-<user> 那个多 source launcher 只管你自己手起的进程；MOSS/网页起的
+  会话只读 owner home 的 api_key_helper.sh（单 key）。本工具改的就是后者。
+  切 SK 要连模型一起切，不同上游可用模型名不同（如 kiro 无 sonnet-4.6/haiku-4.5），
+  所以每个 source 带一份 env 存模型默认值。
+
+配置: <owner home>/providers.json，与 claude-<user> launcher 共用同一份
+  （schema 是它的超集，多一个 launcher 会忽略的 "env" 字段）。
+每次 use 都会备份 api_key_helper.sh 和 settings.json（*.bak-<epoch>）。
+"""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+DEFAULT_BASE = os.environ.get("MOSS_PROVIDER_BASE_URL", "https://api.anthropic.com")
+DEFAULT_BASE = re.sub(r"/v1/?$", "", DEFAULT_BASE)
+MASKED = 8
+
+AGENT_HOMES_DIRS = [
+    Path(os.path.expanduser(os.environ.get("MOSS_HOME", "~/.moss"))) / "agent_homes",
+]
+
+
+def _owner_dirs() -> list[Path]:
+    out: list[Path] = []
+    for base in AGENT_HOMES_DIRS:
+        try:
+            for d in sorted(base.glob("user_*/claude")):
+                if d.is_dir() and d not in out:
+                    out.append(d)
+        except OSError:
+            continue
+    return out
+
+
+def _wrapper_dirs() -> list[Path]:
+    """Owner homes named by the deployed claude-<owner> wrappers on PATH."""
+    found: list[Path] = []
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        if not entry:
+            continue
+        try:
+            names = os.listdir(entry)
+        except OSError:
+            continue
+        for name in names:
+            if not name.startswith("claude-") or name.endswith(".sh"):
+                continue
+            path = os.path.join(entry, name)
+            if os.path.isdir(path) or not os.access(path, os.X_OK):
+                continue
+            try:
+                text = Path(path).read_text(errors="replace")
+            except OSError:
+                continue
+            m = re.search(r"^\s*export\s+CLAUDE_CONFIG_DIR=(.+)$", text, re.M)
+            if m:
+                d = Path(m.group(1).strip().strip("'\""))
+                if d not in found:
+                    found.append(d)
+    return found
+
+
+def _owner_label(home: Path) -> str:
+    """user_alice-0da03ecaa2b2 -> alice"""
+    name = home.parent.name
+    return re.sub(r"^user_", "", re.sub(r"-[0-9a-f]{12}$", "", name)) or name
+
+
+def _all_homes() -> list[Path]:
+    homes: list[Path] = []
+    for d in _owner_dirs() + _wrapper_dirs():
+        if d.is_dir() and d not in homes:
+            homes.append(d)
+    return homes
+
+
+def _pick(explicit: str | None) -> Path:
+    env_home = os.environ.get("MOSS_SK_HOME")
+    if env_home:
+        return Path(env_home)
+    homes = _all_homes()
+    if explicit:
+        want = re.sub(r"^user:", "", explicit.strip())
+        hit = [h for h in homes if _owner_label(h) == want or h.parent.name == want or h.parent.name == f"user_{want}"]
+        if len(hit) == 1:
+            return hit[0]
+        if not hit:
+            sys.exit(f"moss-sk: 没有 owner '{explicit}'。可选: {', '.join(_owner_label(h) for h in homes) or '(无)'}")
+        sys.exit(f"moss-sk: owner '{explicit}' 匹配到多个 home: " + ", ".join(str(h) for h in hit))
+    if len(homes) == 1:
+        return homes[0]
+    if not homes:
+        sys.exit("moss-sk: 找不到任何 owner home。用 MOSS_SK_HOME=<CLAUDE_CONFIG_DIR> 指定。")
+    # Several homes: if exactly one actually carries a key helper, that is the
+    # one meant (placeholder homes like user_shared have none).
+    keyed = [h for h in homes if (h / "api_key_helper.sh").is_file()]
+    if len(keyed) == 1:
+        return keyed[0]
+    sys.exit("moss-sk: 本机有多个 owner home，用 -u <name> 指定: " + ", ".join(_owner_label(h) for h in homes))
+
+
+def _install_wrapper(home: Path) -> None:
+    """Publish moss-sk-<owner> next to the claude-<owner> wrapper."""
+    label = _owner_label(home)
+    target_dir: Path | None = None
+    # Prefer the directory that already holds claude-<owner>; that is the bin
+    # the user's shell actually resolves, regardless of PATH order.
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        if not entry:
+            continue
+        if os.path.isfile(os.path.join(entry, f"claude-{label}")):
+            target_dir = Path(entry)
+            break
+    if target_dir is None:
+        fallback = Path(os.environ.get("MOSS_HOME", "/root/.moss")) / "tools" / "bin"
+        if fallback.is_dir() and os.access(fallback, os.W_OK):
+            target_dir = fallback
+    if target_dir is None:
+        return
+    me = Path(__file__).resolve()
+    wrapper = target_dir / f"moss-sk-{label}"
+    if wrapper.exists() and wrapper.is_symlink() and wrapper.resolve() == me:
+        return
+    body = (
+        "#!/usr/bin/env bash\n"
+        f"# Auto-generated: moss-sk bound to owner {label}.\n"
+        f'export MOSS_SK_HOME="{home}"\n'
+        f'exec python3 "{me}" "$@"\n'
+    )
+    tmp = wrapper.with_name(wrapper.name + ".tmp")
+    tmp.write_text(body)
+    os.chmod(tmp, 0o755)
+    tmp.replace(wrapper)
+
+
+def load(path: Path) -> dict:
+    try:
+        d = json.loads(path.read_text())
+    except FileNotFoundError:
+        d = {}
+    except json.JSONDecodeError:
+        sys.exit(f"moss-sk: {path} 不是合法 JSON，先修好再跑。")
+    d.setdefault("default", "")
+    d.setdefault("profiles", {})
+    return d
+
+
+def save(path: Path, d: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n")
+    os.chmod(tmp, 0o600)
+    tmp.replace(path)
+
+
+def mask(key: str) -> str:
+    return f"{key[:MASKED]}…{key[-4:]}" if len(key) > MASKED + 4 else "(too short)"
+
+
+def helper_key(path: Path) -> str:
+    if not path.exists():
+        return ""
+    out = subprocess.run(["bash", str(path)], capture_output=True, text=True)
+    return out.stdout.strip()
+
+
+def write_helper(path: Path, key: str) -> None:
+    if path.exists():
+        shutil.copy2(path, path.with_name(f"{path.name}.bak-{int(time.time())}"))
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(f'#!/usr/bin/env bash\nprintf \'%s\\n\' "{key}"\n')
+    os.chmod(tmp, 0o700)
+    tmp.replace(path)
+
+
+def apply_env(settings_path: Path, env: dict) -> list[str]:
+    if not env:
+        return []
+    try:
+        d = json.loads(settings_path.read_text())
+    except FileNotFoundError:
+        d = {}
+    cur = d.setdefault("env", {})
+    changed = []
+    for k, v in env.items():
+        if cur.get(k) != v:
+            changed.append(f"{k}={v}")
+            cur[k] = v
+    if not changed:
+        return []
+    shutil.copy2(settings_path, settings_path.with_name(f"{settings_path.name}.bak-{int(time.time())}"))
+    tmp = settings_path.with_name(settings_path.name + ".tmp")
+    tmp.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n")
+    os.chmod(tmp, 0o644)
+    tmp.replace(settings_path)
+    return changed
+
+
+def cmd_ls(cfg: Path) -> None:
+    d = load(cfg / "providers.json")
+    live = helper_key(cfg / "api_key_helper.sh")
+    default = d["default"] or (next(iter(d["profiles"]), ""))
+    print(f"owner {_owner_label(cfg)}  ({cfg})")
+    if not d["profiles"]:
+        print("  还没有 source。先跑: moss-sk add <name> <sk>")
+    for name, p in d["profiles"].items():
+        mark = "*" if name == default else " "
+        live_mark = " <- box 当前在用" if p.get("api_key") and p["api_key"] == live else ""
+        print(f"  {mark} {name:<14} key={mask(p.get('api_key', ''))}{live_mark}")
+    print("\n* = 终端 claude-<user> 的默认来源；'<- box 当前在用' = helper 里的 key")
+
+
+def cmd_owners() -> None:
+    homes = _all_homes()
+    if not homes:
+        print("没有 owner home")
+        return
+    for h in homes:
+        key = helper_key(h / "api_key_helper.sh")
+        print(f"  {_owner_label(h):<16} {mask(key) if key else '(无 key)':<22} {h}")
+
+
+def cmd_use(cfg: Path, name: str) -> None:
+    d = load(cfg / "providers.json")
+    prof = d["profiles"].get(name)
+    if not prof:
+        sys.exit(f"moss-sk: 没有 source '{name}'（先 moss-sk add {name} <sk>）")
+    key = prof.get("api_key", "")
+    if not key:
+        sys.exit(f"moss-sk: source '{name}' 没有 api_key")
+    d["default"] = name
+    save(cfg / "providers.json", d)
+    write_helper(cfg / "api_key_helper.sh", key)
+    changed = apply_env(cfg / "settings.json", prof.get("env") or {})
+    _install_wrapper(cfg)
+    print(f"owner {_owner_label(cfg)} 已切到 source: {name}  ({mask(key)})")
+    if changed:
+        print("模型默认值同步为:")
+        for c in changed:
+            print(f"  {c}")
+    print("跑着的会话 5 分钟内自动重读 helper，不用重启。新起的会话立即生效。")
+
+
+def cmd_add(cfg: Path, name: str, sk: str) -> None:
+    d = load(cfg / "providers.json")
+    if name in d["profiles"]:
+        sys.exit(f"moss-sk: source '{name}' 已存在；要换 key 就直接改 providers.json，或换个名字。")
+    try:
+        env = json.loads((cfg / "settings.json").read_text()).get("env", {})
+    except Exception:
+        env = {}
+    env = {k: v for k, v in env.items() if k.startswith("ANTHROPIC_") and "MODEL" in k}
+    d["profiles"][name] = {"base_url": DEFAULT_BASE, "api_key": sk, "model": "", "env": env}
+    if not d["default"]:
+        d["default"] = name
+    save(cfg / "providers.json", d)
+    _install_wrapper(cfg)
+    print(f"已添加 source: {name} (gateway {DEFAULT_BASE})")
+    print(f"  模型默认值沿用当前: {', '.join(f'{k}={v}' for k, v in sorted(env.items())) or '(无)'}")
+    print(f"  如果这个 SK 的上游可用模型名不同，改 providers.json 里该 source 的 env（参考 kiro/poe）")
+    print(f"切换: moss-sk -u {_owner_label(cfg)} use {name}")
+
+
+def cmd_current(cfg: Path) -> None:
+    key = helper_key(cfg / "api_key_helper.sh")
+    print(f"{_owner_label(cfg)}: {mask(key) if key else '(无)'}  ({cfg / 'api_key_helper.sh'})")
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    owner = None
+    while args and args[0] in ("-u", "--owner"):
+        if len(args) < 2:
+            sys.exit("moss-sk: -u 后面要跟用户名")
+        owner = args[1]
+        args = args[2:]
+
+    if args and args[0] in ("-h", "--help", "help"):
+        print(HELP)
+        return
+
+    if args and args[0] == "owners":
+        cmd_owners()
+        return
+
+    cfg = _pick(owner)
+    _install_wrapper(cfg)
+    if not args or args[0] in ("ls", "list"):
+        cmd_ls(cfg)
+    elif args[0] == "use" and len(args) == 2:
+        cmd_use(cfg, args[1])
+    elif args[0] == "add" and len(args) == 3:
+        cmd_add(cfg, args[1], args[2])
+    elif args[0] == "current":
+        cmd_current(cfg)
+    else:
+        print(f"moss-sk: 不认识的命令: {' '.join(args)}\n")
+        print(HELP)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()

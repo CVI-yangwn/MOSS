@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 260" fill="none">
+  <defs>
+    <linearGradient id="fade">
+      <stop offset="0" stop-color="white" stop-opacity="0"/>
+      <stop offset=".28" stop-color="white"/>
+      <stop offset=".72" stop-color="white"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="edges"><rect width="1200" height="260" fill="url(#fade)"/></mask>
+    <linearGradient id="light" x2="0" y2="1">
+      <stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity=".45"/>
+    </linearGradient>
+    <clipPath id="sun"><circle cx="600" cy="134" r="44"/></clipPath>
+    <path id="ridge" d="M0 143C176 182 242 80 383 113S516 171 618 154 790 81 906 112 1073 183 1200 125"/>
+    <path id="valley" d="M0 92C138 47 255 192 421 151S541 128 636 155 875 189 1009 127 1104 96 1200 122"/>
+    <g id="glint" fill="white"><path d="M0-6 1-1 6 0 1 1 0 6-1 1-6 0-1-1Z"/></g>
+  </defs>
+  <g mask="url(#edges)" stroke="white">
+    <path d="M0 146H1200M600 38v35" opacity=".32" stroke-dasharray="2 5"/>
+    <path d="M515 146a85 85 0 0 1 170 0" opacity=".36" stroke-dasharray="1 5" stroke-width="1.6"/>
+    <path d="M535 146a65 65 0 0 1 130 0" opacity=".4"/>
+    <path d="M463 146h54m166 0h54M600 56v10m-5-5h10" opacity=".6"/>
+    <g clip-path="url(#sun)" stroke="none" fill="url(#light)">
+      <path d="M556 88h88v35h-88zm0 36.5h88v7h-88zm0 9h88v5h-88zm0 8h88v4h-88zm0 7h88v3h-88zm0 6h88v2h-88z"/>
+    </g>
+    <g opacity=".52" stroke-width="1.15">
+      <use xlink:href="#ridge"/>
+      <use xlink:href="#ridge" transform="translate(0 22) scale(1 .88)" opacity=".85"/>
+      <use xlink:href="#ridge" transform="translate(0 44) scale(1 .76)" opacity=".7"/>
+      <use xlink:href="#ridge" transform="translate(0 66) scale(1 .64)" opacity=".55"/>
+      <use xlink:href="#ridge" transform="translate(0 88) scale(1 .52)" opacity=".4"/>
+      <use xlink:href="#ridge" transform="translate(0 110) scale(1 .4)" opacity=".28"/>
+      <use xlink:href="#ridge" transform="translate(0 132) scale(1 .28)" opacity=".16"/>
+    </g>
+    <g opacity=".32">
+      <use xlink:href="#valley"/>
+      <use xlink:href="#valley" transform="translate(0 34) scale(1 .83)"/>
+      <use xlink:href="#valley" transform="translate(0 68) scale(1 .66)" opacity=".75"/>
+      <use xlink:href="#valley" transform="translate(0 102) scale(1 .49)" opacity=".55"/>
+      <use xlink:href="#valley" transform="translate(0 136) scale(1 .32)" opacity=".35"/>
+    </g>
+    <path d="M220 149Q552 238 942 144" stroke-dasharray="1 5" opacity=".4"/>
+    <path d="M445 173h310m-254 6h198m-153 6h108m-66 6h24" opacity=".48" stroke-linecap="round"/>
+  </g>
+  <g fill="white" opacity=".8">
+    <circle cx="535" cy="146" r="2.5"/><circle cx="665" cy="146" r="2.5"/>
+    <circle cx="383" cy="113" r="3"/><circle cx="906" cy="112" r="2.5"/>
+    <circle cx="701" cy="84" r="1.8"/><circle cx="473" cy="81" r="1.8"/>
+    <use xlink:href="#glint" x="496" y="112"/><use xlink:href="#glint" x="746" y="98"/>
+  </g>
+</svg>

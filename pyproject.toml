@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "moss"
+version = "0.1.0"
+description = "MOSS — Unified Web Control Plane for AI Coding Agents"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.103.0",
+    "uvicorn[standard]>=0.22.0",
+    "httpx>=0.24.0",
+    "websockets>=10.4",
+    "python-multipart>=0.0.9",
+    "requests>=2.31.0",
+    "mcp>=2.0.0",
+    "cryptography>=41.0.0",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/CVI-yangwn/MOSS"
+Repository = "https://github.com/CVI-yangwn/MOSS"
+Issues = "https://github.com/CVI-yangwn/MOSS/issues"
+
+[project.scripts]
+moss = "moss.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["moss*"]
+
+[tool.setuptools.package-data]
+moss = ["static/**/*", "start_claude_tmux.sh"]

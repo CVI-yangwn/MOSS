@@ -1,0 +1,1183 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   Chat-app layer: a ChatGPT-style conversation layout with Claude's ivory /
+   terracotta palette. Loaded last so it wins equal-specificity ties.
+
+   R = :root:not([data-theme="qq-classic"])  → layout (every theme except QQ,
+       which keeps its own retro bubbles); palettes still come from each theme.
+   P = :root:not([data-theme])               → the default "Claude" palette.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+:root:not([data-theme]) {
+  color-scheme: light;
+  --bg: #faf9f5;
+  --bg-primary: #faf9f5;
+  --bg-secondary: #f5f4ee;
+  --surface: #ffffff;
+  --bg-sidebar: #f4f2ec;
+  --bg-hover: #ebe8df;
+  --bg-active: #e5e1d6;
+  --bg-input: #ffffff;
+  --bg-code: #f1efe8;
+  --bg-user: #efece3;
+  --border: #d6d1c4;
+  --border-light: #e7e3d9;
+  --control-border: #8f8b80;
+  --text: #1f1e1d;
+  --text-primary: #1f1e1d;
+  --text-secondary: #5e5d59;
+  --text-muted: #6b6a64;
+  --muted: #6b6a64;
+  --accent: #b9562f;
+  --accent-light: #a2482a;
+  --accent-bg: #f6e8df;
+  --accent-brand: #c96442;
+  --focus-ring: #c96442;
+  --radius: 10px;
+  --radius-sm: 8px;
+  --radius-lg: 16px;
+}
+
+:root:not([data-theme="qq-classic"]) {
+  --chat-col: 768px;
+  --hairline: color-mix(in srgb, var(--text) 10%, transparent);
+  --hairline-strong: color-mix(in srgb, var(--text) 16%, transparent);
+  --ui-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --serif-font: "Tiempos Headline", ui-serif, Georgia, Cambria, "Times New Roman", "Songti SC", "Noto Serif SC", "Source Han Serif SC", serif;
+  --mono-font: "SF Mono", "JetBrains Mono", "Fira Code", ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", "PingFang SC", monospace;
+}
+:root:not([data-theme="qq-classic"]) body { font-family: var(--ui-font); -webkit-font-smoothing: antialiased; }
+
+/* ── Conversation column ─────────────────────────────────────────────────
+   The scroller spans the whole pane (scrollbar at the window edge, like a
+   chat app); content is centred in one reading column via padding. */
+:root:not([data-theme="qq-classic"]) .chat-messages {
+  max-width: none;
+  padding: 24px max(20px, calc((100% - var(--chat-col)) / 2)) 28px;
+  scrollbar-gutter: stable;
+}
+:root:not([data-theme="qq-classic"]) .msg { margin-bottom: 22px; }
+:root:not([data-theme="qq-classic"]) .msg:hover .msg-avatar { transform: none; }
+
+/* User turn: a soft right-aligned bubble, no avatar/name row. */
+:root:not([data-theme="qq-classic"]) .msg.user {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: none;
+  margin-left: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+:root:not([data-theme="qq-classic"]) .msg.user .msg-header {
+  order: 2;
+  min-height: 24px;
+  margin: 4px 2px 0;
+  gap: 6px;
+  opacity: 0;
+  transition: opacity .15s ease;
+}
+:root:not([data-theme="qq-classic"]) .msg.user:is(:hover, :focus-within) .msg-header,
+:root:not([data-theme="qq-classic"]) .msg.user .msg-header:has(.msg-pending-badge) { opacity: 1; }
+:root:not([data-theme="qq-classic"]) .msg.user :is(.msg-avatar, .msg-name) { display: none; }
+:root:not([data-theme="qq-classic"]) .msg.user .msg-time { margin-left: 0; }
+:root:not([data-theme="qq-classic"]) .msg.user .msg-body {
+  max-width: min(82%, 640px);
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 20px;
+  background: var(--bg-user);
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.6;
+}
+:root:not([data-theme="qq-classic"]) .msg.user .msg-body > :first-child { margin-top: 0; }
+:root:not([data-theme="qq-classic"]) .msg.user .msg-body > :last-child { margin-bottom: 0; }
+:root:not([data-theme="qq-classic"]) .msg.user .user-message-toggle { order: 1; margin: 6px 4px 0 0; }
+:root:not([data-theme="qq-classic"]) .msg.user .user-message-body.is-collapsed::after { background: linear-gradient(transparent, var(--bg-user)); border-radius: 0 0 20px 20px; }
+
+/* Assistant turn: full-width prose under a quiet "✻ Claude · 14:36" line. */
+:root:not([data-theme="qq-classic"]) .msg.assistant { max-width: none; }
+:root:not([data-theme="qq-classic"]) .msg-header { gap: 8px; margin-bottom: 6px; min-height: 24px; }
+:root:not([data-theme="qq-classic"]) .msg-avatar { width: 22px; height: 22px; font-size: 11px; }
+:root:not([data-theme="qq-classic"]) .msg-avatar.assistant.icon-avatar {
+  padding: 3px;
+  border: 0;
+  background: var(--accent-bg);
+}
+:root:not([data-theme="qq-classic"]) .msg-name { font-size: 13px; font-weight: 600; color: var(--text); }
+:root:not([data-theme="qq-classic"]) .msg-time { margin-left: 0; font-size: 12px; color: var(--text-muted); }
+:root:not([data-theme="qq-classic"]) .msg-header .msg-copy-btn { margin-left: auto; border-radius: 8px; }
+:root:not([data-theme="qq-classic"]) .msg.user .msg-header .msg-copy-btn { margin-left: 0; }
+:root:not([data-theme="qq-classic"]) .msg-copy-btn:hover { background: var(--bg-hover); border-color: transparent; color: var(--text); }
+:root:not([data-theme="qq-classic"]) .msg-body {
+  padding-left: 0;
+  font-size: 15px;
+  line-height: 1.72;
+  color: var(--text);
+}
+:root:not([data-theme="qq-classic"]) .msg-body p { margin: 8px 0; }
+:root:not([data-theme="qq-classic"]) .msg-body :is(h1, h2, h3, h4) {
+  margin: 20px 0 8px;
+  line-height: 1.35;
+  font-weight: 650;
+  color: var(--text);
+}
+:root:not([data-theme="qq-classic"]) .msg-body h1 { font-size: 1.35em; }
+:root:not([data-theme="qq-classic"]) .msg-body h2 { font-size: 1.2em; }
+:root:not([data-theme="qq-classic"]) .msg-body h3 { font-size: 1.07em; }
+:root:not([data-theme="qq-classic"]) .msg-body :is(ul, ol) { padding-left: 1.4em; margin: 6px 0; }
+:root:not([data-theme="qq-classic"]) .msg-body li { margin: 3px 0; }
+:root:not([data-theme="qq-classic"]) .msg-body li::marker { color: var(--text-muted); }
+:root:not([data-theme="qq-classic"]) .msg-body a { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent); text-underline-offset: 2px; }
+:root:not([data-theme="qq-classic"]) .msg-body blockquote { border-left: 3px solid var(--hairline-strong); padding-left: 14px; color: var(--text-secondary); }
+:root:not([data-theme="qq-classic"]) .msg-body :not(pre) > code {
+  padding: 1px 6px;
+  border: 0.5px solid var(--hairline);
+  border-radius: 6px;
+  background: var(--bg-code);
+  color: var(--accent-light, var(--accent));
+  font-family: var(--mono-font);
+  font-size: 0.86em;
+}
+:root:not([data-theme="qq-classic"]) .msg-body .code-block {
+  margin: 12px 0;
+  border: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 0 0 0.5px var(--hairline-strong);
+}
+:root:not([data-theme="qq-classic"]) .msg-body .code-header { padding: 7px 14px; background: #2a2926; }
+:root:not([data-theme="qq-classic"]) .msg-body .code-block pre { background: #1f1e1c; padding: 14px 16px; }
+:root:not([data-theme="qq-classic"]) .msg-body :is(.code-block pre code, pre code) { font-family: var(--mono-font); font-size: 12.5px; line-height: 1.6; }
+:root:not([data-theme="qq-classic"]) .msg-body pre:not(.code-block pre) { border-radius: 14px; background: #1f1e1c; }
+:root:not([data-theme="qq-classic"]) .msg-body table { border-collapse: separate; border-spacing: 0; border: 1px solid var(--border-light); border-radius: 12px; overflow: hidden; }
+:root:not([data-theme="qq-classic"]) .msg-body :is(th, td) { border: 0; border-bottom: 1px solid var(--border-light); padding: 7px 12px; }
+:root:not([data-theme="qq-classic"]) .msg-body tr:last-child td { border-bottom: 0; }
+:root:not([data-theme="qq-classic"]) .msg-body tr:nth-child(even) { background: transparent; }
+:root:not([data-theme="qq-classic"]) .msg-body th { background: var(--bg-secondary); font-weight: 600; }
+
+/* Tool calls: one quiet line ("› Read  moss/app.py"); details on tap. */
+:root:not([data-theme="qq-classic"]) .msg-body .tool-block:not(.plan-block):not(.ask-block) {
+  margin: 2px 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  overflow: visible;
+}
+:root:not([data-theme="qq-classic"]) .tool-block:not(.plan-block):not(.ask-block) > .tool-header {
+  width: auto;
+  max-width: 100%;
+  min-height: 30px;
+  gap: 8px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+:root:not([data-theme="qq-classic"]) .tool-block:not(.plan-block):not(.ask-block) > .tool-header:hover { background: var(--bg-hover); color: var(--text); }
+:root:not([data-theme="qq-classic"]) .tool-header .arrow {
+  width: 14px;
+  flex: 0 0 14px;
+  color: var(--text-muted);
+  font-size: 15px;
+  line-height: 1;
+  text-align: center;
+  transition: transform .15s ease;
+}
+:root:not([data-theme="qq-classic"]) .tool-header[aria-expanded="true"] .arrow { transform: rotate(90deg); }
+:root:not([data-theme="qq-classic"]) .tool-name { flex: 0 0 auto; font-weight: 600; color: var(--text); }
+:root:not([data-theme="qq-classic"]) .tool-brief {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-family: var(--mono-font);
+  font-size: 12px;
+}
+:root:not([data-theme="qq-classic"]) .tool-subagent-desc { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root:not([data-theme="qq-classic"]) .tool-block:not(.plan-block):not(.ask-block) > .tool-body {
+  margin: 4px 0 8px 28px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bg-code);
+  font-family: var(--mono-font);
+  font-size: 12px;
+  line-height: 1.55;
+}
+:root:not([data-theme="qq-classic"]) .tool-subagent-open { margin: 0 0 4px 28px; padding: 2px 0; font-size: 12px; }
+:root:not([data-theme="qq-classic"]) .plan-block,
+:root:not([data-theme="qq-classic"]) .ask-block { border-radius: 16px; border-width: 1px; }
+
+/* Thinking: a muted inline disclosure instead of a yellow callout. */
+:root:not([data-theme="qq-classic"]) .thinking-block {
+  width: auto;
+  max-width: 100%;
+  margin: 2px 0 6px;
+  padding: 4px 10px 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+:root:not([data-theme="qq-classic"]) .thinking-block:hover { background: var(--bg-hover); color: var(--text-secondary); }
+:root:not([data-theme="qq-classic"]) .thinking-block[aria-expanded="true"] {
+  width: 100%;
+  padding: 10px 14px;
+  border-left: 2px solid var(--hairline-strong);
+  border-radius: 0 10px 10px 0;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+}
+.thinking-label { display: inline-flex; align-items: center; gap: 7px; }
+.thinking-spark { width: 14px; text-align: center; color: var(--accent-brand, var(--accent)); font-size: 13px; }
+.thinking-chev { font-size: 15px; line-height: 1; }
+
+/* Tool output rows read as part of the agent's turn, not a separate speaker. */
+:root:not([data-theme="qq-classic"]) .msg.tool-result { margin: -16px 0 14px; }
+:root:not([data-theme="qq-classic"]) .msg.tool-result > .msg-header {
+  display: inline-flex;
+  min-height: 28px;
+  margin: 0;
+  padding: 2px 8px 2px 6px;
+  border-radius: 8px;
+  color: var(--text-muted);
+}
+:root:not([data-theme="qq-classic"]) .msg.tool-result > .msg-header:hover { background: var(--bg-hover); }
+:root:not([data-theme="qq-classic"]) .msg.tool-result .msg-avatar { width: 14px; height: 14px; background: none; color: var(--text-muted); font-size: 0; }
+:root:not([data-theme="qq-classic"]) .msg.tool-result .msg-avatar::before { content: "↳"; font-size: 13px; font-weight: 500; }
+:root:not([data-theme="qq-classic"]) .msg.tool-result .msg-name { font-size: 12.5px; font-weight: 500; color: var(--text-muted); }
+:root:not([data-theme="qq-classic"]) .msg.tool-result .msg-copy-btn { margin-left: 4px; }
+:root:not([data-theme="qq-classic"]) .msg.tool-result > .msg-body {
+  margin: 4px 0 0 22px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--bg-code);
+  font-family: var(--mono-font) !important;
+  line-height: 1.55;
+}
+
+/* System / cost lines stay small and centred-ish. */
+:root:not([data-theme="qq-classic"]) .msg.cost .msg-body { padding-left: 30px; font-family: var(--mono-font); }
+:root:not([data-theme="qq-classic"]) .chat-messages > .btn-ghost,
+:root:not([data-theme="qq-classic"]) .chat-messages .btn-ghost[disabled] { border-radius: 999px; }
+
+/* ── Composer: one floating rounded box, tools inside ──────────────────── */
+:root:not([data-theme="qq-classic"]) .chat-input {
+  max-width: calc(var(--chat-col) + 40px);
+  padding: 4px 20px max(14px, env(safe-area-inset-bottom));
+  border-top: 0;
+  background: transparent;
+}
+:root:not([data-theme="qq-classic"]) .chat-input::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 22px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--bg));
+}
+:root:not([data-theme="qq-classic"]) .input-box {
+  border: 1px solid var(--hairline-strong);
+  border-radius: 24px;
+  background: var(--bg-input);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 4%, transparent), 0 6px 24px -6px color-mix(in srgb, var(--text) 10%, transparent);
+  overflow: visible;
+}
+:root:not([data-theme="qq-classic"]) .input-box:focus-within {
+  border-color: color-mix(in srgb, var(--text) 24%, transparent);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 5%, transparent), 0 8px 28px -6px color-mix(in srgb, var(--text) 14%, transparent);
+}
+:root:not([data-theme="qq-classic"]) .input-box textarea {
+  display: block;
+  min-height: 52px;
+  max-height: 240px;
+  padding: 15px 20px 4px;
+  font-family: var(--ui-font);
+  font-size: 15.5px;
+  line-height: 1.55;
+}
+:root:not([data-theme="qq-classic"]) .input-actions { gap: 8px; padding: 6px 10px 10px 10px; }
+:root:not([data-theme="qq-classic"]) .input-hint { display: none; }
+.input-tools { display: flex; align-items: center; gap: 4px; min-width: 0; }
+:root:not([data-theme="qq-classic"]) .input-btns { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+:root:not([data-theme="qq-classic"]) .btn-attach,
+.composer-tool {
+  height: 36px;
+  min-width: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 13px/1 var(--ui-font, inherit);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+:root:not([data-theme="qq-classic"]) .btn-attach { width: 36px; padding: 0; }
+:root:not([data-theme="qq-classic"]) .btn-attach svg,
+.composer-tool svg { width: 18px; height: 18px; flex: 0 0 18px; }
+:root:not([data-theme="qq-classic"]) .btn-attach:hover:not(:disabled),
+.composer-tool:hover { background: var(--bg-hover); color: var(--text); }
+.composer-tool.active { background: var(--accent-bg); border-color: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--accent); }
+:root:not([data-theme="qq-classic"]) .btn-send {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--accent-brand, var(--accent));
+  color: #fff;
+}
+:root:not([data-theme="qq-classic"]) .btn-send:hover:not(:disabled) { background: var(--accent); }
+:root:not([data-theme="qq-classic"]) .btn-send:disabled { opacity: 1; background: var(--bg-active); color: var(--text-muted); }
+.btn-send svg { width: 18px; height: 18px; }
+:root:not([data-theme="qq-classic"]) .btn-cancel { height: 36px; border-radius: 999px; padding: 0 14px; }
+:root:not([data-theme="qq-classic"]) .btn-voice { height: 36px; min-width: 36px; border-radius: 999px; border-color: var(--hairline-strong); }
+:root:not([data-theme="qq-classic"]) .attach-menu-backdrop { background: color-mix(in srgb, var(--text) 18%, transparent); }
+:root:not([data-theme="qq-classic"]) .attach-menu { border-radius: 18px; border-color: var(--border-light); box-shadow: 0 20px 50px -12px rgba(0,0,0,.25); }
+:root:not([data-theme="qq-classic"]) .attach-menu-item + .attach-menu-item { border-top-color: var(--border-light); }
+
+/* Keys tray: slides in above the box only when asked for (or a menu waits). */
+.composer-tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0 6px 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-light);
+  border-radius: 16px;
+  background: var(--bg-secondary);
+  animation: ll-msg-in var(--dur, .2s) var(--ease-out, ease) both;
+}
+.composer-tray .ctrl-keys { padding: 0; gap: 6px; flex-wrap: nowrap; }
+.composer-tray .ctrl-key { height: 30px; border-radius: 8px; border-color: var(--border-light); background: var(--bg-input); }
+.composer-tray .quick-actions-wrap { flex: 1 1 260px; min-width: 0; }
+.composer-tray .quick-actions { padding: 0; gap: 6px; align-items: center; }
+.quick-label { flex: 0 0 auto; color: var(--text-muted); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.composer-tray .quick-chip { height: 30px; min-width: 30px; padding: 0 9px; border-radius: 8px; border-color: var(--border-light); background: var(--bg-input); }
+.composer-tray .quick-actions-wrap::before { background: linear-gradient(to right, var(--bg-secondary), transparent); }
+.composer-tray .quick-actions-wrap::after { background: linear-gradient(to left, var(--bg-secondary), transparent); }
+
+/* Banners above the composer share the soft card language. */
+:root:not([data-theme="qq-classic"]) .waiting-banner {
+  margin: 0 6px 8px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--yellow) 32%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, #f5d78e 26%, var(--bg-input));
+  animation: none;
+}
+:root:not([data-theme="qq-classic"]) .waiting-banner .waiting-btn { border-radius: 999px; padding: 6px 16px; }
+:root:not([data-theme="qq-classic"]) .readonly-banner,
+:root:not([data-theme="qq-classic"]) .queue-bar { margin: 0 8px 8px; }
+:root:not([data-theme="qq-classic"]) .cmd-palette { left: 20px; right: 20px; border-color: var(--border-light); border-radius: 18px; box-shadow: 0 -10px 40px -10px rgba(0,0,0,.2); }
+
+/* Live status: a slim pill hovering just above the composer. */
+:root:not([data-theme="qq-classic"]) .status-bar {
+  width: auto;
+  max-width: calc(var(--chat-col) - 20px);
+  margin: 0 auto 6px;
+  padding: 5px 6px 5px 14px;
+  border: 1px solid var(--border-light);
+  border-radius: 999px;
+  background: var(--bg-input);
+  box-shadow: 0 4px 16px -6px color-mix(in srgb, var(--text) 16%, transparent);
+  backdrop-filter: none;
+  font-size: 13px;
+}
+:root:not([data-theme="qq-classic"]) .btn-stop,
+:root:not([data-theme="qq-classic"]) .btn-bg { padding: 4px 12px; }
+:root:not([data-theme="qq-classic"]) .btn-stop { background: var(--text); }
+:root:not([data-theme="qq-classic"]) .btn-bg { background: var(--bg-active); color: var(--text); }
+
+/* ── Top bar: title on the left, segmented view switch on the right ────── */
+:root:not([data-theme="qq-classic"]) .main-header {
+  min-height: 56px;
+  padding: 8px 16px 8px 20px;
+  border-bottom: 1px solid transparent;
+  background: var(--bg);
+}
+:root:not([data-theme="qq-classic"]) .main-header .title { font-size: 15px; font-weight: 600; letter-spacing: -0.005em; }
+:root:not([data-theme="qq-classic"]) .main-header .info { font-size: 12px; color: var(--text-muted); }
+:root:not([data-theme="qq-classic"]) .main-tabs {
+  gap: 2px;
+  padding: 3px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bg-hover);
+}
+:root:not([data-theme="qq-classic"]) .main-tab {
+  min-height: 30px;
+  padding: 4px 12px;
+  border-radius: 9px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+:root:not([data-theme="qq-classic"]) .main-tab.active {
+  background: var(--bg-input);
+  color: var(--text);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 10%, transparent), 0 0 0 0.5px var(--hairline);
+}
+:root:not([data-theme="qq-classic"]) .main-tab:hover:not(.active) { background: color-mix(in srgb, var(--bg-active) 70%, transparent); color: var(--text); }
+:root:not([data-theme="qq-classic"]) .header-more-btn,
+:root:not([data-theme="qq-classic"]) .main-header .btn-ghost {
+  border-color: transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-secondary);
+}
+:root:not([data-theme="qq-classic"]) .header-more-btn:hover,
+:root:not([data-theme="qq-classic"]) .main-header .btn-ghost:hover { background: var(--bg-hover); color: var(--text); }
+:root:not([data-theme="qq-classic"]) .header-more-menu {
+  padding: 6px;
+  border-color: var(--border-light);
+  border-radius: 14px;
+  box-shadow: 0 16px 40px -12px rgba(0,0,0,.22);
+}
+:root:not([data-theme="qq-classic"]) .header-more-menu button { border-radius: 8px; padding: 8px 12px; }
+:root:not([data-theme="qq-classic"]) .conn-status { padding: 1px 8px 1px 6px; border-radius: 999px; background: var(--bg-secondary); }
+:root:not([data-theme="qq-classic"]) .subagent-bar { background: var(--bg); border-bottom-color: var(--border-light); }
+:root:not([data-theme="qq-classic"]) .subagent-select { border-radius: 10px; border-color: var(--border-light); }
+:root:not([data-theme="qq-classic"]) .pinned-chatbar { background: var(--bg); border-bottom-color: var(--border-light); box-shadow: none; }
+
+/* ── Sidebar: the conversation list of a chat app ─────────────────────── */
+:root:not([data-theme="qq-classic"]) .sidebar { border-right: 1px solid var(--border-light); background: var(--bg-sidebar); }
+:root:not([data-theme="qq-classic"]) .sidebar-header { min-height: 56px; padding: 10px 12px 10px 16px; border-bottom: 0; }
+:root:not([data-theme="qq-classic"]) .sidebar-header .logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-family: var(--serif-font);
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+:root:not([data-theme="qq-classic"]) .sidebar-header .logo::before {
+  content: "✻";
+  color: var(--accent-brand, var(--accent));
+  font-family: var(--ui-font);
+  font-size: 18px;
+  line-height: 1;
+}
+:root:not([data-theme="qq-classic"]) .sidebar-header > div { gap: 4px !important; }
+:root:not([data-theme="qq-classic"]) .sidebar-icon-btn { border-color: transparent; border-radius: 8px; background: transparent; }
+:root:not([data-theme="qq-classic"]) .sidebar-icon-btn:hover { background: var(--bg-hover); }
+:root:not([data-theme="qq-classic"]) .sidebar-header .count { background: transparent; padding: 2px 4px; }
+:root:not([data-theme="qq-classic"]) .sidebar-header .btn-create {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 10px;
+  background: var(--accent-brand, var(--accent));
+  font-size: 18px;
+  font-weight: 500;
+}
+:root:not([data-theme="qq-classic"]) .shared-sessions-toggle { border-color: transparent !important; border-radius: 10px !important; padding: 4px 8px !important; margin: 0 12px 4px !important; }
+:root:not([data-theme="qq-classic"]) .shared-sessions-toggle:hover { background: var(--bg-hover); }
+:root:not([data-theme="qq-classic"]) .session-scope-tabs { margin: 2px 12px 8px; border: 0; border-radius: 12px; background: var(--bg-hover); }
+:root:not([data-theme="qq-classic"]) .session-scope-tabs button { border-radius: 9px; font-size: 12px; }
+:root:not([data-theme="qq-classic"]) .session-scope-tabs button.active { background: var(--bg-input); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 10%, transparent); font-weight: 600; }
+:root:not([data-theme="qq-classic"]) .session-list { padding: 0 8px 16px; }
+:root:not([data-theme="qq-classic"]) .session-group-toolbar button { border-radius: 8px; border-color: var(--border-light); }
+:root:not([data-theme="qq-classic"]) .session-item {
+  margin-bottom: 2px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: none;
+}
+:root:not([data-theme="qq-classic"]) .session-item:hover { background: var(--bg-hover); transform: none; box-shadow: none; }
+:root:not([data-theme="qq-classic"]) .session-item.active { background: var(--bg-active); box-shadow: none; }
+:root:not([data-theme="qq-classic"]) .session-item .name { font-size: 13.5px; }
+:root:not([data-theme="qq-classic"]) .session-item .path { font-size: 11.5px; }
+:root:not([data-theme="qq-classic"]) .session-item .preview { font-size: 12.5px; color: var(--text-secondary); }
+:root:not([data-theme="qq-classic"]) .session-runtime { border-radius: 999px; padding: 1px 7px; text-transform: none; font-size: 10.5px; font-weight: 600; }
+:root:not([data-theme="qq-classic"]) .session-action-menu > summary { border-color: transparent; border-radius: 8px; background: transparent; opacity: .55; }
+:root:not([data-theme="qq-classic"]) .session-item:is(:hover, .active, .menu-open) .session-action-menu > summary { opacity: 1; }
+:root:not([data-theme="qq-classic"]) .session-action-menu > summary:hover,
+:root:not([data-theme="qq-classic"]) .session-action-menu[open] > summary { background: var(--bg-input); border-color: transparent; color: var(--text); }
+:root:not([data-theme="qq-classic"]) .session-action-popover { padding: 6px; border-color: var(--border-light); border-radius: 14px; }
+:root:not([data-theme="qq-classic"]) .session-action-popover button { border-radius: 8px; }
+:root:not([data-theme="qq-classic"]) :is(.session-group, .fork-group) { border-color: var(--border-light); border-radius: 12px; background: color-mix(in srgb, var(--bg-input) 45%, transparent); }
+:root:not([data-theme="qq-classic"]) .session-item .session-bulk-check { opacity: .35; transition: opacity .15s ease; }
+:root:not([data-theme="qq-classic"]) .session-item:is(:hover, .bulk-selected) .session-bulk-check,
+:root:not([data-theme="qq-classic"]) .session-bulk-check:checked { opacity: 1; }
+
+/* ── Home: a calm greeting, like a fresh chat ─────────────────────────── */
+:root:not([data-theme="qq-classic"]) .home-dash { max-width: 720px; padding: 0 24px 6vh; text-align: center; }
+:root:not([data-theme="qq-classic"]) .home-dash-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 8px;
+  color: var(--text);
+  font-family: var(--serif-font);
+  font-size: clamp(30px, 4.4vw, 40px);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.home-spark { color: var(--accent-brand, var(--accent)); font-family: var(--ui-font, inherit); font-size: .9em; line-height: 1; }
+:root:not([data-theme="qq-classic"]) .home-dash-sub { margin-bottom: 28px; color: var(--text-muted); font-size: 14px; }
+:root:not([data-theme="qq-classic"]) .home-stat-grid { gap: 10px; text-align: left; }
+:root:not([data-theme="qq-classic"]) .home-stat { border-color: var(--border-light); border-radius: 16px; background: var(--bg-input); box-shadow: none; }
+:root:not([data-theme="qq-classic"]) .home-stat:hover { transform: none; box-shadow: 0 6px 20px -10px rgba(0,0,0,.18); }
+:root:not([data-theme="qq-classic"]) .home-stat-num { color: var(--text); font-weight: 600; }
+:root:not([data-theme="qq-classic"]) .home-stat-label { text-transform: none; letter-spacing: 0; font-size: 12px; }
+:root:not([data-theme="qq-classic"]) .home-harness-row { justify-content: center; }
+:root:not([data-theme="qq-classic"]) .home-harness { background: var(--bg-input); border-color: var(--border-light); }
+:root:not([data-theme="qq-classic"]) .home-dash-actions { justify-content: center; }
+:root:not([data-theme="qq-classic"]) .home-dash-actions :is(.btn-create, .btn-ghost) { min-height: 38px; padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 500; }
+:root:not([data-theme="qq-classic"]) .home-dash-actions .btn-create { background: var(--accent-brand, var(--accent)); }
+:root:not([data-theme="qq-classic"]) .home-dash-actions .btn-ghost { border-color: var(--border); background: var(--bg-input); color: var(--text); }
+
+/* Shared surfaces: rounder, quieter modals and ghost buttons. */
+:root:not([data-theme="qq-classic"]) :is(.create-modal, .share-modal) { border-radius: 20px; }
+:root:not([data-theme="qq-classic"]) .toast { border-radius: 999px; }
+
+/* ── Phones ────────────────────────────────────────────────────────────── */
+@media (max-width: 768px) {
+  :root:not([data-theme="qq-classic"]) .main-header { padding: 6px 8px 6px 4px; gap: 2px; }
+  :root:not([data-theme="qq-classic"]) .main-header .title { font-size: 15px; }
+  :root:not([data-theme="qq-classic"]) .main-header .info { font-size: 11px; line-height: 1.4; }
+  :root:not([data-theme="qq-classic"]) .main-header :is(.info-cwd, .info-pid, .session-status-tokens) { display: none; }
+  :root:not([data-theme="qq-classic"]) .main-header .session-status-header { margin-left: 0; }
+  :root:not([data-theme="qq-classic"]) .header-actions-shell { margin-top: 2px; padding-left: 4px; }
+  :root:not([data-theme="qq-classic"]) .header-actions-shell .header-actions .main-tab { min-height: 36px; padding: 4px 11px; font-size: 13px; }
+  :root:not([data-theme="qq-classic"]) .header-actions-shell .header-more-wrap { background: transparent; }
+  :root:not([data-theme="qq-classic"]) .header-more-btn { width: 40px; height: 40px; }
+
+  :root:not([data-theme="qq-classic"]) .chat-messages { padding: 14px 16px 22px; }
+  :root:not([data-theme="qq-classic"]) .msg { margin-bottom: 18px; }
+  :root:not([data-theme="qq-classic"]) .msg-body { padding-left: 0; font-size: 15px; line-height: 1.65; }
+  :root:not([data-theme="qq-classic"]) .msg.user .msg-body { max-width: 88%; padding: 9px 14px; font-size: 15px; }
+  :root:not([data-theme="qq-classic"]) .msg.user .msg-header { opacity: 1; min-height: 20px; }
+  :root:not([data-theme="qq-classic"]) .msg-body pre { font-size: 12px; }
+  :root:not([data-theme="qq-classic"]) .tool-block:not(.plan-block):not(.ask-block) > .tool-body { margin-left: 0; }
+  :root:not([data-theme="qq-classic"]) .msg.tool-result > .msg-body { margin-left: 0; }
+  :root:not([data-theme="qq-classic"]) .msg-copy-btn { min-width: 32px; min-height: 32px; }
+
+  :root:not([data-theme="qq-classic"]) .chat-input { padding: 2px 10px max(10px, env(safe-area-inset-bottom)); }
+  :root:not([data-theme="qq-classic"]) .input-box { border-radius: 22px; }
+  :root:not([data-theme="qq-classic"]) .input-box textarea { min-height: 46px; padding: 12px 16px 2px; font-size: 16px; }
+  :root:not([data-theme="qq-classic"]) .input-actions { padding: 4px 8px 8px; }
+  .composer-tool span { display: none; }
+  :root:not([data-theme="qq-classic"]) .composer-tool,
+  :root:not([data-theme="qq-classic"]) .btn-attach { width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; }
+  :root:not([data-theme="qq-classic"]) .btn-send { width: 40px; height: 40px; min-height: 40px; padding: 0; }
+  :root:not([data-theme="qq-classic"]) .btn-cancel { height: 40px; min-height: 40px; }
+  .composer-tray { margin: 0 2px 8px; padding: 8px; border-radius: 14px; }
+  .composer-tray .ctrl-key,
+  .composer-tray .quick-chip { height: 38px; min-height: 38px; min-width: 38px; }
+  :root:not([data-theme="qq-classic"]) .cmd-palette { left: 8px; right: 8px; }
+  :root:not([data-theme="qq-classic"]) .status-bar { margin: 0 10px 6px; }
+
+  :root:not([data-theme="qq-classic"]) .sidebar.open { box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--text) 22%, transparent); }
+  :root:not([data-theme="qq-classic"]) .session-item { padding: 11px 10px; }
+  :root:not([data-theme="qq-classic"]) .home-dash { padding: 0 18px 8vh; }
+  :root:not([data-theme="qq-classic"]) .home-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-tray { animation: none; }
+}
+
+/* Sidebar header fits 280–320px. */
+:root:not([data-theme="qq-classic"]) .sidebar-header { gap: 8px; }
+:root:not([data-theme="qq-classic"]) .sidebar-header .logo { font-size: 17px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+:root:not([data-theme="qq-classic"]) .sidebar-header > div { flex: 0 0 auto; }
+:root:not([data-theme="qq-classic"]) .session-group-toolbar button { white-space: nowrap; }
+:root:not([data-theme="qq-classic"]) .home-dash-actions :is(.btn-create, .btn-ghost) { display: inline-flex; align-items: center; justify-content: center; line-height: 1.2; }
+:root:not([data-theme="qq-classic"]) .sidebar-header .logo { flex: 1 1 auto; }
+:root:not([data-theme="qq-classic"]) .sidebar-header .count { display: none; }
+:root:not([data-theme="qq-classic"]) .sidebar-header .btn-create { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+:root:not([data-theme="qq-classic"]) .sidebar-header .sidebar-icon-btn { padding: 0 6px !important; }
+
+/* Header: the title block yields width so the view switch never collapses
+   to just the ⋯ button on desktop. */
+:root:not([data-theme="qq-classic"]) .main-header > :first-child { flex: 1 1 0; }
+:root:not([data-theme="qq-classic"]) .main-header .header-actions-shell { flex: 0 0 auto; }
+@media (max-width: 768px) {
+  :root:not([data-theme="qq-classic"]) .main-header > :first-child { flex: 1 1 100%; }
+  :root:not([data-theme="qq-classic"]) .main-header .header-actions-shell { flex: 1 1 100%; }
+}
+:root:not([data-theme="qq-classic"]) .thinking-block,
+:root:not([data-theme="qq-classic"]) .chat-messages .btn-ghost { white-space: nowrap; }
+:root:not([data-theme="qq-classic"]) .thinking-block[aria-expanded="true"] { white-space: normal; }
+:root:not([data-theme="qq-classic"]) .chat-messages .btn-ghost { border-radius: 999px; border-color: var(--border-light); background: var(--bg-input); padding: 6px 16px !important; }
+:root:not([data-theme="qq-classic"]) .msg.tool-result .arrow { display: none; }
+:root:not([data-theme="qq-classic"]) .msg.tool-result .msg-name::after { content: " ›"; }
+
+/* One agent turn = one header. Follow-up steps keep time + copy on hover. */
+/* The time+copy header floats right (not absolute) so the first line of text
+   wraps around it instead of being covered by its opaque background. */
+:root:not([data-theme="qq-classic"]) .msg.assistant.msg-cont { position: relative; margin-top: -14px; display: flow-root; }
+:root:not([data-theme="qq-classic"]) .msg.assistant.msg-cont > .msg-header {
+  float: right;
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  padding: 0 2px 0 8px;
+  border-radius: 8px;
+  background: var(--bg);
+  opacity: 0;
+  transition: opacity .15s ease;
+}
+:root:not([data-theme="qq-classic"]) .msg.assistant.msg-cont:is(:hover, :focus-within) > .msg-header { opacity: 1; }
+:root:not([data-theme="qq-classic"]) .msg.assistant.msg-cont > .msg-header :is(.msg-avatar, .msg-name) { display: none; }
+:root:not([data-theme="qq-classic"]) .msg.assistant.msg-cont > .msg-header .msg-copy-btn { margin-left: 0; }
+:root:not([data-theme="qq-classic"]) .msg.tool-result { margin: -18px 0 10px; }
+:root:not([data-theme="qq-classic"]) .msg.tool-result + .msg.assistant.msg-cont { margin-top: -6px; }
+:root:not([data-theme="qq-classic"]) .msg.tool-result .msg-name::after { content: ""; }
+:root:not([data-theme="qq-classic"]) .msg.tool-result .arrow { display: inline; margin-left: 2px !important; }
+
+/* Copy icon drawn in CSS: the ⧉ glyph is missing from many phone fonts. */
+:root:not([data-theme="qq-classic"]) .msg-copy-btn { position: relative; font-size: 0 !important; }
+:root:not([data-theme="qq-classic"]) .msg-copy-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='9' width='12' height='12' rx='2.5'/%3E%3Cpath d='M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='9' width='12' height='12' rx='2.5'/%3E%3Cpath d='M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* Header: low-frequency actions (pin / ID / fork / search) live in ⋯ so the
+   title keeps one clean line and the view switch stays visible. */
+:root:not([data-theme="qq-classic"]) .header-actions-shell .compact-menu-action { display: none !important; }
+:root:not([data-theme="qq-classic"]) .header-actions-shell .header-more-wrap { display: block; }
+:root:not([data-theme="qq-classic"]) .header-actions-shell { display: flex; gap: 6px; }
+:root:not([data-theme="qq-classic"]) .main-header .info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+:root:not([data-theme="qq-classic"]) .main-header .info > * { flex: 0 0 auto; white-space: nowrap; }
+:root:not([data-theme="qq-classic"]) .main-header .info > .info-cwd { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+:root:not([data-theme="qq-classic"]) .main-header .conn-status { margin-left: 0; }
+@media (max-width: 768px) {
+  :root:not([data-theme="qq-classic"]) .header-actions-shell { display: grid; }
+}
+
+/* Centre the reading column on the children (percentage padding resolves
+   against the wrong box inside the flex layout). */
+:root:not([data-theme="qq-classic"]) .chat-messages { padding: 24px 20px 28px; }
+:root:not([data-theme="qq-classic"]) .chat-messages > :not(.chat-top-spacer):not(.quote-sel-btn) {
+  width: 100%;
+  max-width: var(--chat-col);
+  margin-left: auto;
+  margin-right: auto;
+}
+@media (max-width: 768px) {
+  :root:not([data-theme="qq-classic"]) .chat-messages { padding: 14px 14px 22px; }
+}
+
+/* Tool rows size to their content so the path hint is not squeezed. */
+:root:not([data-theme="qq-classic"]) .tool-block:not(.plan-block):not(.ask-block) > .tool-header { width: fit-content; }
+:root:not([data-theme="qq-classic"]) .tool-brief { flex: 0 1 auto; }
+:root:not([data-theme="qq-classic"]) .tool-block:not(.plan-block):not(.ask-block) > .tool-header { display: inline-flex; width: auto; }
+/* The hint never shrinks below its text; long hints ellipsize at a cap. */
+:root:not([data-theme="qq-classic"]) .tool-brief { flex: 0 0 auto; max-width: min(56vw, 520px); }
+:root:not([data-theme="qq-classic"]) .tool-name { white-space: nowrap; }
+/* Steps inside one turn sit closer together. */
+:root:not([data-theme="qq-classic"]) .msg.assistant.msg-cont { margin-top: -18px; }
+:root:not([data-theme="qq-classic"]) .msg.tool-result { margin-top: -20px; margin-bottom: 22px; }
+:root:not([data-theme="qq-classic"]) .msg.tool-result + .msg.assistant.msg-cont { margin-top: -20px; }
+:root:not([data-theme="qq-classic"]) .msg-body > div > .tool-block:first-child,
+:root:not([data-theme="qq-classic"]) .msg-body > .tool-block:first-child { margin-top: 0; }
+@media (max-width: 768px) {
+  :root:not([data-theme="qq-classic"]) .tool-brief { max-width: 52vw; }
+  :root:not([data-theme="qq-classic"]) .composer-tool { border-color: transparent; }
+  :root:not([data-theme="qq-classic"]) .btn-attach { border-color: var(--hairline-strong); }
+}
+:root:not([data-theme="qq-classic"]) .tool-header > :is(.tool-name, .tool-brief, .arrow) { flex-grow: 0 !important; flex-basis: auto !important; width: auto; }
+:root:not([data-theme="qq-classic"]) .tool-block:not(.plan-block):not(.ask-block) > .tool-header { gap: 8px; justify-content: flex-start; }
+
+/* Tool row as a single inline text line: robust across engines (no flex
+   sizing of the name/hint), ellipsizes as a whole when space runs out. */
+:root:not([data-theme="qq-classic"]) .tool-block:not(.plan-block):not(.ask-block) > .tool-header {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 22px;
+}
+:root:not([data-theme="qq-classic"]) .tool-header > .arrow { display: inline-block; vertical-align: top; margin-right: 6px; }
+:root:not([data-theme="qq-classic"]) .tool-header > .tool-name { display: inline; margin-right: 8px; }
+:root:not([data-theme="qq-classic"]) .tool-header > .tool-brief { display: inline; max-width: none; overflow: visible; }
+:root:not([data-theme="qq-classic"]) .tool-block:not(.plan-block):not(.ask-block) { display: flex; flex-direction: column; align-items: flex-start; }
+:root:not([data-theme="qq-classic"]) .tool-block:not(.plan-block):not(.ask-block) > .tool-body { align-self: stretch; }
+
+/* Sidebar header: the wordmark never truncates; the user chip yields. */
+:root:not([data-theme="qq-classic"]) .sidebar-header .logo { flex: 0 0 auto; font-size: 16.5px; }
+:root:not([data-theme="qq-classic"]) .sidebar-header > div { min-width: 0; flex: 0 1 auto; }
+:root:not([data-theme="qq-classic"]) .sidebar-header .sidebar-icon-btn { min-width: 30px; max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; line-height: 34px; text-align: center; }
+:root:not([data-theme="qq-classic"]) .sidebar-header .sidebar-icon-btn:has(svg) { display: inline-flex; line-height: normal; }
+
+/* Header meta: path gets the room; PID lives in the title tooltip. */
+:root:not([data-theme="qq-classic"]) .main-header .info-pid { display: none; }
+:root:not([data-theme="qq-classic"]) .main-header .info > .info-cwd { min-width: 80px; }
+@media (max-width: 1400px) {
+  :root:not([data-theme="qq-classic"]) .main-header .session-status-tokens { display: none; }
+}
+
+:root:not([data-theme="qq-classic"]) .tool-header > .arrow { vertical-align: baseline; }
+:root:not([data-theme="qq-classic"]) .sidebar-header .sidebar-icon-btn { max-width: 60px; padding: 0 5px !important; }
+:root:not([data-theme="qq-classic"]) .sidebar-header .btn-create { flex: 0 0 32px; }
+:root:not([data-theme="qq-classic"]) .sidebar-header .logo { font-size: 16px; }
+
+/* "Paused" (scrolled up) becomes a small floating pill, not a full bar. */
+:root:not([data-theme="qq-classic"]) .chat-messages > .frozen-banner {
+  width: auto;
+  max-width: none;
+  align-self: center;
+  margin: 0 auto 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 12.5px;
+  box-shadow: 0 6px 18px -6px rgba(0,0,0,.3);
+}
+
+/* Session rows: denser, chat-list rhythm. */
+:root:not([data-theme="qq-classic"]) .session-item .path { margin-top: 2px; }
+:root:not([data-theme="qq-classic"]) .session-item .meta { margin-top: 2px; }
+:root:not([data-theme="qq-classic"]) .session-item .preview { margin-top: 3px; }
+:root:not([data-theme="qq-classic"]) .session-item .name { gap: 6px; }
+
+@media (max-width: 768px) {
+  /* Tabs: icon + short label, all five fit 390px without scrolling. */
+  :root:not([data-theme="qq-classic"]) .header-actions-shell .header-actions .main-tab { padding: 4px 9px; gap: 4px; font-size: 12.5px; }
+  :root:not([data-theme="qq-classic"]) .main-tabs { width: 100%; }
+  :root:not([data-theme="qq-classic"]) .header-actions-shell .header-actions > .main-tabs { scrollbar-width: none; }
+  :root:not([data-theme="qq-classic"]) .header-actions-shell .header-actions > .main-tabs::-webkit-scrollbar { display: none; }
+  :root:not([data-theme="qq-classic"]) .sidebar-header .btn-create { width: 36px; height: 36px; min-width: 36px; min-height: 36px; }
+  :root:not([data-theme="qq-classic"]) .session-item { padding: 9px 10px; }
+  :root:not([data-theme="qq-classic"]) .session-item .path { display: none; }
+  :root:not([data-theme="qq-classic"]) .shared-sessions-toggle { min-height: 36px !important; }
+  :root:not([data-theme="qq-classic"]) .session-scope-tabs button { height: 38px; }
+}
+@media (max-width: 420px) {
+  :root:not([data-theme="qq-classic"]) .header-actions-shell .header-actions .main-tab .tab-ico { display: none; }
+}
+@media (max-width: 768px) {
+  :root:not([data-theme="qq-classic"]) .session-item .session-action-menu > summary { width: 36px; min-width: 36px; height: 36px; }
+  :root:not([data-theme="qq-classic"]) .session-item .name { min-height: 36px; }
+  :root:not([data-theme="qq-classic"]) .session-item .meta { row-gap: 0; }
+}
+
+/* ── Reading rhythm v2: more air between blocks, calmer type ──────────── */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+:root:not([data-theme="qq-classic"]) .msg { margin-bottom: 28px; }
+:root:not([data-theme="qq-classic"]) .msg-body { line-height: 1.78; letter-spacing: .01em; }
+:root:not([data-theme="qq-classic"]) .msg-body p { margin: 0 0 12px; }
+:root:not([data-theme="qq-classic"]) .msg-body p:last-child { margin-bottom: 0; }
+:root:not([data-theme="qq-classic"]) .msg-body :is(ul, ol) { margin: 4px 0 12px; }
+:root:not([data-theme="qq-classic"]) .msg-body li { margin: 5px 0; }
+:root:not([data-theme="qq-classic"]) .msg-body :is(h1, h2, h3, h4) { margin: 24px 0 10px; }
+:root:not([data-theme="qq-classic"]) .msg-body :is(h1, h2, h3, h4):first-child { margin-top: 0; }
+
+/* Tables: never break a word into letters; scroll sideways instead. */
+:root:not([data-theme="qq-classic"]) .msg-body table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 14px 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  -webkit-overflow-scrolling: touch;
+}
+:root:not([data-theme="qq-classic"]) .msg-body :is(th, td) { padding: 9px 14px; vertical-align: top; overflow-wrap: normal; word-break: keep-all; }
+:root:not([data-theme="qq-classic"]) .msg-body th { white-space: nowrap; }
+:root:not([data-theme="qq-classic"]) .msg-body td { min-width: 3.5em; max-width: 22em; }
+/* A long URL or path has no break point under keep-all, so it spilled over
+   the next column. Let only links/code break inside, words stay whole. */
+:root:not([data-theme="qq-classic"]) .msg-body td :is(a, code) { overflow-wrap: anywhere; word-break: break-all; }
+
+@media (max-width: 768px) {
+  :root:not([data-theme="qq-classic"]) .chat-messages { padding: 18px 18px 26px; }
+  :root:not([data-theme="qq-classic"]) .msg { margin-bottom: 26px; }
+  :root:not([data-theme="qq-classic"]) .msg-body { font-size: 14.5px; line-height: 1.8; }
+  :root:not([data-theme="qq-classic"]) .msg.user .msg-body { font-size: 14.5px; line-height: 1.65; padding: 10px 15px; }
+  :root:not([data-theme="qq-classic"]) .msg-body p { margin-bottom: 12px; }
+  :root:not([data-theme="qq-classic"]) .msg-body table { font-size: 13px; }
+  :root:not([data-theme="qq-classic"]) .msg-body :is(th, td) { padding: 8px 12px; }
+  :root:not([data-theme="qq-classic"]) .msg-body :not(pre) > code { font-size: .84em; }
+  :root:not([data-theme="qq-classic"]) .msg-name { font-size: 13px; }
+  :root:not([data-theme="qq-classic"]) .tool-block:not(.plan-block):not(.ask-block) > .tool-header,
+  :root:not([data-theme="qq-classic"]) .thinking-block { font-size: 13px; }
+  :root:not([data-theme="qq-classic"]) .tool-brief { font-size: 11.5px; }
+
+  /* Header: one tidy status line; connection shows as a dot only. */
+  :root:not([data-theme="qq-classic"]) .main-header { padding: 6px 10px 8px 4px; }
+  :root:not([data-theme="qq-classic"]) .main-header .title { font-size: 15px; line-height: 1.3; }
+  :root:not([data-theme="qq-classic"]) .main-header .info { font-size: 11px; gap: 4px; }
+  :root:not([data-theme="qq-classic"]) .main-header .session-status-model { max-width: 9.5em; overflow: hidden; text-overflow: ellipsis; }
+  :root:not([data-theme="qq-classic"]) .main-header .conn-status { font-size: 0; gap: 0; padding: 4px; background: transparent; }
+  :root:not([data-theme="qq-classic"]) .header-actions-shell .header-actions .main-tab { min-height: 34px; padding: 4px 9px; font-size: 13px; }
+  :root:not([data-theme="qq-classic"]) .main-tabs { padding: 2px; border-radius: 11px; }
+
+  :root:not([data-theme="qq-classic"]) .input-box textarea { font-size: 16px; }
+}
+
+/* ═══ v3: font size control + subtraction pass ═════════════════════════ */
+/* --fs (0.92 / 1 / 1.1 / 1.22) scales the reading text and the composer. */
+:root:not([data-theme="qq-classic"]) .msg-body { font-size: calc(15px * var(--fs, 1)); }
+:root:not([data-theme="qq-classic"]) .msg.user .msg-body { font-size: calc(15px * var(--fs, 1)); }
+:root:not([data-theme="qq-classic"]) .msg-body table { font-size: calc(13.5px * var(--fs, 1)); }
+:root:not([data-theme="qq-classic"]) .msg-body :is(.code-block pre code, pre code) { font-size: calc(12.5px * var(--fs, 1)); }
+:root:not([data-theme="qq-classic"]) :is(.tool-block:not(.plan-block):not(.ask-block) > .tool-header, .thinking-block) { font-size: calc(13px * var(--fs, 1)); }
+:root:not([data-theme="qq-classic"]) .input-box textarea { font-size: max(16px, calc(15.5px * var(--fs, 1))); }
+@media (max-width: 768px) {
+  :root:not([data-theme="qq-classic"]) .msg-body,
+  :root:not([data-theme="qq-classic"]) .msg.user .msg-body { font-size: calc(14.5px * var(--fs, 1)); }
+  :root:not([data-theme="qq-classic"]) .msg-body table { font-size: calc(13px * var(--fs, 1)); }
+}
+.settings-subhead { margin: 18px 0 8px; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.font-scale-picker { display: inline-flex; gap: 4px; margin-bottom: 18px; padding: 3px; border-radius: 12px; background: var(--bg-hover); }
+.font-scale-picker button { min-width: 56px; height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: var(--text-secondary); font-family: inherit; cursor: pointer; }
+.font-scale-picker button.active { background: var(--bg-input); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 10%, transparent); }
+
+/* ── Home = a new chat: greeting, one composer, a short recent list ──── */
+:root:not([data-theme="qq-classic"]) .empty-state { justify-content: safe center; padding: 0 0 10vh; overflow-y: auto; }
+:root:not([data-theme="qq-classic"]) .home-dash { max-width: 720px; padding: 0 20px; text-align: center; }
+:root:not([data-theme="qq-classic"]) .home-dash-title { margin-bottom: 28px; }
+.home-composer { text-align: left; margin: 0 auto; }
+:root:not([data-theme="qq-classic"]) .home-composer textarea { min-height: 64px; padding-top: 18px; }
+.home-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  max-width: 180px;
+  padding: 0 12px 0 10px;
+  border: 1px solid var(--hairline-strong, var(--border));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 13px/1 var(--ui-font, inherit);
+  cursor: pointer;
+}
+.home-pill:hover { background: var(--bg-hover); color: var(--text); }
+.home-pill img, .home-pill svg { width: 16px; height: 16px; flex: 0 0 16px; }
+.home-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-pill select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; padding-right: 2px; outline: none; }
+.home-hint { margin-top: 12px; color: var(--text-muted); font-size: 12px; }
+.home-link { border: 0; background: none; padding: 0; color: var(--text-secondary); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.home-error { margin-top: 10px; color: var(--red); font-size: 13px; }
+.home-recent { margin: 40px auto 0; max-width: 520px; text-align: left; }
+.home-recent-title { margin: 0 10px 6px; color: var(--text-muted); font-size: 12px; font-weight: 600; }
+.home-recent-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font: 14px/1.3 var(--ui-font, inherit);
+  text-align: left;
+  cursor: pointer;
+}
+.home-recent-item:hover { background: var(--bg-hover); }
+.home-recent-item img { width: 16px; height: 16px; flex: 0 0 16px; }
+.home-recent-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-recent-time { flex: 0 0 auto; color: var(--text-muted); font-size: 12px; }
+
+/* ── Sidebar subtraction: user + MCP in a footer, rows show what matters ─ */
+:root:not([data-theme="qq-classic"]) .sidebar-header .sidebar-head-extra { display: none; }
+:root:not([data-theme="qq-classic"]) .sidebar-header .btn-create { background: transparent; color: var(--text-secondary); }
+:root:not([data-theme="qq-classic"]) .sidebar-header .btn-create:hover { background: var(--bg-hover); color: var(--text); }
+:root:not([data-theme="qq-classic"]) .sidebar-header .btn-create svg { width: 19px; height: 19px; }
+.sidebar-footer { display: none; }
+:root:not([data-theme="qq-classic"]) .sidebar-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 8px 10px max(8px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border-light);
+}
+.sidebar-user { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 0; border-radius: 10px; background: transparent; color: var(--text); font: 500 13px var(--ui-font, inherit); cursor: pointer; text-align: left; }
+.sidebar-user:hover, .sidebar-foot-btn:hover { background: var(--bg-hover); }
+.sidebar-avatar { width: 28px; height: 28px; flex: 0 0 28px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-brand, var(--accent)); color: #fff; font-size: 12px; font-weight: 600; }
+.sidebar-user-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-foot-btn { height: 32px; padding: 0 10px; border: 0; border-radius: 9px; background: transparent; color: var(--text-muted); font: 500 12px var(--ui-font, inherit); cursor: pointer; }
+:root:not([data-theme="qq-classic"]) .session-item .path,
+:root:not([data-theme="qq-classic"]) .session-item .meta-harness,
+:root:not([data-theme="qq-classic"]) .session-item .session-status-effort,
+:root:not([data-theme="qq-classic"]) .session-item .session-bulk-check:not(:checked) { display: none; }
+:root:not([data-theme="qq-classic"]) .session-item:hover .session-bulk-check { display: inline-block; }
+:root:not([data-theme="qq-classic"]) .session-item .meta { color: var(--text-muted); font-size: 11.5px; }
+:root:not([data-theme="qq-classic"]) .session-item .session-status-model { color: var(--text-muted); }
+:root:not([data-theme="qq-classic"]) .session-item .preview { -webkit-line-clamp: 1; }
+:root:not([data-theme="qq-classic"]) .shared-sessions-toggle { display: none !important; }
+
+/* ── Header subtraction: no PID/tokens, dot-only connection state ─────── */
+:root:not([data-theme="qq-classic"]) .main-header .conn-status { font-size: 0; gap: 0; padding: 4px; background: transparent; }
+:root:not([data-theme="qq-classic"]) .main-header .session-status-effort { display: none; }
+.phone-only-item { display: none !important; }
+@media (max-width: 768px) {
+  .phone-only-item { display: block !important; }
+  :root:not([data-theme="qq-classic"]) #session-tab-settings { display: none !important; }
+  :root:not([data-theme="qq-classic"]) .main-header .session-status-header .session-status-bar { width: 26px; }
+  :root:not([data-theme="qq-classic"]) .home-dash-title { font-size: 30px; margin-bottom: 22px; }
+  :root:not([data-theme="qq-classic"]) .empty-state { justify-content: flex-end; padding: 0 0 max(16px, env(safe-area-inset-bottom)); }
+  :root:not([data-theme="qq-classic"]) .home-dash { padding: 0 12px; }
+  .home-recent { margin-top: 26px; }
+  .home-pill { height: 38px; }
+}
+.home-recent-item { justify-content: flex-start; }
+.home-recent-name { text-align: left; }
+@media (max-width: 768px) {
+  :root:not([data-theme="qq-classic"]) .empty-state { justify-content: center; padding: 0 0 6vh; }
+}
+:root:not([data-theme="qq-classic"]) .home-dash .home-recent,
+:root:not([data-theme="qq-classic"]) .home-dash .home-recent * { text-align: left; }
+.home-pill.active { background: var(--accent-bg); border-color: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--accent); }
+
+/* ── Collapsed work: "› 6 个步骤  Bash ×4, Read" ─────────────────────── */
+.step-summary-row { width: 100%; max-width: var(--chat-col, 768px); margin: -14px auto 18px; }
+.step-summary-row.turn-start { margin-top: 0; }
+.step-summary-row .msg-header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.step-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 4px 12px 4px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font: 500 calc(13px * var(--fs, 1)) / 1.4 var(--ui-font, inherit);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.step-summary:hover { background: var(--bg-active); color: var(--text); }
+.step-summary .arrow { color: var(--text-muted); font-size: 15px; transition: transform .15s ease; }
+.step-summary[aria-expanded="true"] .arrow { transform: rotate(90deg); }
+.step-summary-count { color: var(--text); font-weight: 600; }
+.step-summary-tools { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); }
+/* Expanded steps sit under a thin rail, tightly packed. */
+:root:not([data-theme="qq-classic"]) .msg.msg-step { margin-left: 8px; padding-left: 12px; border-left: 2px solid var(--border-light); }
+:root:not([data-theme="qq-classic"]) .msg.msg-step > .msg-header :is(.msg-avatar, .msg-name) { display: none; }
+
+/* Tool output label: no play triangle, a quieter word. */
+:root:not([data-theme="qq-classic"]) .msg.tool-result .arrow { display: none !important; }
+:root:not([data-theme="qq-classic"]) .msg.tool-result .msg-name { font-size: 12px; }
+:root:not([data-theme="qq-classic"]) .thinking-block { font-size: calc(12.5px * var(--fs, 1)); }
+:root:not([data-theme="qq-classic"]) .step-summary-row + .msg.assistant { margin-top: 0; }
+.step-summary-row { margin-bottom: 14px; }
+
+/* ═══ v4: phone top bar + compact agent switcher ═══════════════════════ */
+/* Agent (subagent) switcher: one small pill, not a full-width form row. */
+:root:not([data-theme="qq-classic"]) .chat-messages > .subagent-bar {
+  position: static;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 auto 14px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+:root:not([data-theme="qq-classic"]) .subagent-label { display: none; }
+:root:not([data-theme="qq-classic"]) .subagent-dot { width: 6px; height: 6px; }
+:root:not([data-theme="qq-classic"]) .subagent-select {
+  flex: 0 1 auto;
+  max-width: 62%;
+  height: 30px;
+  padding: 0 26px 0 12px;
+  border: 1px solid var(--hairline-strong, var(--border));
+  border-radius: 999px;
+  background-color: var(--bg-input);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+:root:not([data-theme="qq-classic"]) .subagent-count { font-size: 12px; }
+/* "Long messages were shortened": a quiet note, not a dashed box. */
+:root:not([data-theme="qq-classic"]) .history-truncated {
+  margin: 0 auto 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  text-align: center;
+}
+
+@media (max-width: 768px) {
+  /* Row 1: ☰  title / status  ⋯   Row 2: full-width underline tabs. */
+  :root:not([data-theme="qq-classic"]) .main-header {
+    position: relative;
+    min-height: 0;
+    padding: 4px 0 0;
+    gap: 0;
+    border-bottom: 1px solid var(--border-light);
+  }
+  :root:not([data-theme="qq-classic"]) .main-header > :first-child { padding: 0 48px 2px 2px; }
+  :root:not([data-theme="qq-classic"]) .main-header .mobile-menu-btn { min-width: 42px; min-height: 42px; padding: 10px; }
+  :root:not([data-theme="qq-classic"]) .main-header .title { font-size: 16px; font-weight: 600; }
+  :root:not([data-theme="qq-classic"]) .main-header .info { margin-top: 0; }
+  :root:not([data-theme="qq-classic"]) .header-actions-shell,
+  :root:not([data-theme="qq-classic"]) .header-actions-shell.is-compact { display: block; margin: 0; padding: 0 8px; }
+  :root:not([data-theme="qq-classic"]) .header-actions-shell .header-more-wrap {
+    position: absolute;
+    top: 5px;
+    right: 4px;
+    background: transparent;
+  }
+  :root:not([data-theme="qq-classic"]) .header-more-btn { width: 42px; height: 42px; font-size: 20px; }
+  :root:not([data-theme="qq-classic"]) .header-actions-shell .header-actions { display: block; width: 100%; min-height: 0; }
+  :root:not([data-theme="qq-classic"]) .header-actions-shell .header-actions > .main-tabs {
+    display: flex;
+    width: 100%;
+    gap: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    overflow: visible;
+  }
+  :root:not([data-theme="qq-classic"]) .header-actions-shell .header-actions .main-tab {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: 40px;
+    padding: 0 4px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--text-muted);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  :root:not([data-theme="qq-classic"]) .header-actions-shell .header-actions .main-tab.active {
+    border-bottom-color: var(--text);
+    color: var(--text);
+    font-weight: 600;
+  }
+  :root:not([data-theme="qq-classic"]) .header-actions-shell .header-actions .main-tab .tab-ico { display: none; }
+  :root:not([data-theme="qq-classic"]) .chat-messages > .subagent-bar { margin-bottom: 12px; }
+  :root:not([data-theme="qq-classic"]) .subagent-select { font-size: 14px; max-width: 58%; }
+}
+/* The agent pill sizes to its label ("main", a subagent name). */
+:root:not([data-theme="qq-classic"]) .subagent-select { field-sizing: content; width: auto; min-width: 84px; }
+:root:not([data-theme="qq-classic"]) .chat-messages > .subagent-bar { justify-content: flex-start; }
+:root:not([data-theme="qq-classic"]) .chat-messages > .subagent-bar + .frozen-banner { margin-top: -4px; }
+
+/* Startup health check banner (agent died right after create). */
+.startup-problem {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  margin: 0 6px 8px; padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--red) 35%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--red) 7%, var(--bg-input));
+  font-size: 13px; color: var(--text);
+}
+.startup-problem-text { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.startup-problem-text code { font-family: var(--mono-font, monospace); font-size: 11.5px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.startup-problem-actions { display: flex; gap: 6px; }
+.startup-problem-actions button { height: 30px; padding: 0 12px; border: 1px solid var(--border-light); border-radius: 999px; background: var(--bg-input); color: var(--text); font: 500 12.5px var(--ui-font, inherit); cursor: pointer; }
+.startup-problem-actions button.ghost { width: 30px; padding: 0; border-color: transparent; background: transparent; color: var(--text-muted); }
+
+/* Progress-watchdog alerts at the top of the session list. */
+.watchdog-alerts { margin: 2px 0 10px; padding: 6px; border: 1px solid color-mix(in srgb, var(--red) 28%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--red) 5%, var(--bg-input)); }
+.watchdog-alerts-head { display: flex; align-items: center; gap: 6px; padding: 2px 6px 6px; color: var(--text-secondary); font-size: 12px; font-weight: 600; }
+.watchdog-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--red); }
+.watchdog-alert { display: flex; align-items: flex-start; gap: 2px; border-radius: 10px; }
+.watchdog-alert:hover { background: var(--bg-hover); }
+.watchdog-alert-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.watchdog-alert-body:disabled { cursor: default; }
+.watchdog-alert-title { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.watchdog-alert-summary { font-size: 12px; color: var(--text-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.watchdog-alert[data-kind="menu"] .watchdog-alert-title { color: var(--yellow); }
+.watchdog-alert-dismiss { flex: 0 0 28px; height: 28px; margin-top: 4px; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); font-size: 16px; cursor: pointer; }
+.watchdog-alert-dismiss:hover { background: var(--bg-active); color: var(--text); }
+
+/* Home: inline folder picker for new chats */
+.home-dir-picker { margin: 10px auto 0; text-align: left; padding: 10px; border: 1px solid var(--border-light); border-radius: 14px; background: var(--bg-input); }
+.home-dir-row { display: flex; align-items: center; gap: 8px; }
+.home-dir-row input { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); font: 14px/1 var(--mono-font, ui-monospace, monospace); }
+.home-dir-list { display: flex; flex-direction: column; margin-top: 6px; }
+.home-dir-item { padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--text-secondary); font: 12.5px/1.3 var(--mono-font, ui-monospace, monospace); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.home-dir-item { display: flex; flex-direction: column; gap: 2px; }
+.home-dir-item b { color: var(--text); font: 600 13px/1.3 var(--ui-font, inherit); }
+.home-dir-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-dir-item:hover { background: var(--bg-hover); color: var(--text); }
+.home-pill.active { background: var(--bg-hover); color: var(--text); }
+@media (max-width: 768px) { .home-dir-row input { font-size: 16px; min-height: 44px; } .home-dir-item { min-height: 40px; } }
+
+/* ── Sidebar typography ────────────────────────────────────────────────
+   Inter (variable, self-hosted, OFL) for Latin/digits, PingFang / Noto Sans
+   SC for Chinese. A clear title / meta / preview hierarchy instead of every
+   line being the same flat grey. */
+@font-face { font-family: "InterVar"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("/static/vendor/fonts/inter-latin-wght-normal.woff2") format("woff2"); }
+@font-face { font-family: "InterVar"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("/static/vendor/fonts/inter-latin-ext-wght-normal.woff2") format("woff2"); }
+:root { --sidebar-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "InterVar", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif; }
+:root:not([data-theme="qq-classic"]) .sidebar { font-family: var(--sidebar-font); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+:root:not([data-theme="qq-classic"]) .sidebar :is(.session-item, .session-group-header, button, select, input) { font-family: var(--sidebar-font); }
+:root:not([data-theme="qq-classic"]) .sidebar .session-item .session-name-text { font-size: 14px; font-weight: 560; letter-spacing: -0.011em; color: var(--text); }
+:root:not([data-theme="qq-classic"]) .sidebar .session-item.active .session-name-text { font-weight: 620; }
+:root:not([data-theme="qq-classic"]) .sidebar .session-item .session-row-alias { font-size: 11px; font-weight: 450; color: var(--text-muted); }
+:root:not([data-theme="qq-classic"]) .sidebar .session-item :is(.session-status-model, .session-model) { font-family: var(--sidebar-font); font-size: 12px; font-weight: 500; color: var(--text-secondary); letter-spacing: -0.005em; }
+:root:not([data-theme="qq-classic"]) .sidebar .session-item .meta { font-size: 11.5px; font-weight: 450; color: var(--text-muted); }
+:root:not([data-theme="qq-classic"]) .sidebar .session-item .session-status-ctx { font-family: var(--sidebar-font); font-weight: 600; font-size: 11.5px; }
+:root:not([data-theme="qq-classic"]) .sidebar .session-item .preview { font-size: 12.5px; line-height: 1.5; color: var(--text-secondary); margin-top: 3px; }
+:root:not([data-theme="qq-classic"]) .sidebar .session-group-title { font-size: 13px; font-weight: 640; letter-spacing: -0.01em; }
+:root:not([data-theme="qq-classic"]) .sidebar .session-runtime { font-size: 11px; font-weight: 560; letter-spacing: 0; }
+
+/* Sidebar cards: soft rounded cards, a gentle gradient on the active card
+   and on sessions that need you, slight lift on hover. */
+:root:not([data-theme="qq-classic"]) .sidebar .session-group { border: 0; background: color-mix(in srgb, var(--group-color, var(--accent)) 5%, transparent); border-radius: 16px; margin: 10px 2px; padding-bottom: 4px; box-shadow: none; }
+:root:not([data-theme="qq-classic"]) .sidebar .session-group-header { background: transparent; }
+:root:not([data-theme="qq-classic"]) .sidebar .session-group-title { font-size: 13px; font-weight: 650; }
+:root:not([data-theme="qq-classic"]) .sidebar .session-item { margin: 3px 6px; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--bg) 70%, transparent); box-shadow: 0 1px 0 rgba(0,0,0,.03); transition: transform .15s ease, box-shadow .15s ease, background .15s ease; }
+:root:not([data-theme="qq-classic"]) .sidebar .session-item.in-group { box-shadow: 0 1px 0 rgba(0,0,0,.03); }
+:root:not([data-theme="qq-classic"]) .sidebar .session-item:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(0,0,0,.06); }
+:root:not([data-theme="qq-classic"]) .sidebar .session-item.active { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, var(--bg)), color-mix(in srgb, var(--accent) 4%, var(--bg))); box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 12%, transparent); }
+:root:not([data-theme="qq-classic"]) .sidebar .session-item:has(.needs-you) { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 9%, var(--bg)), var(--bg)); }
+:root:not([data-theme="qq-classic"]) .sidebar .session-item .session-name-text { font-weight: 600; }
+:root:not([data-theme="qq-classic"]) .sidebar .session-item .session-status-bar { height: 5px; border-radius: 3px; }
+:root:not([data-theme="qq-classic"]) .sidebar .session-item .preview { font-style: normal; color: var(--text-secondary); }
